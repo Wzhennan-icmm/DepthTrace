@@ -34,7 +34,7 @@ Usage:
   depthtrace version
 
 Run "depthtrace <command> -h" for the options of a command (DEPTHTRACE_LANG=en for English).
-Documentation: README.en.md.
+Documentation: README.md.
 `
 
 // enUsage: the first lines of each command's help.

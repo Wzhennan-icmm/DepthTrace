@@ -7,7 +7,7 @@
 - 产品名改为 **DepthTrace**，命令从 `deptrace` 改为 `depthtrace`，macOS 应用名改为 `DepthTrace.app`。更新脚本时只需替换调用本程序的命令名，子命令和参数不变。
 - 环境变量改用 `DEPTHTRACE_*`。新变量未设置时，仍读取对应的 `DEPTRACE_*` 旧变量。
 - 保留 `deptrace-policy/1`、`deptrace-counting/3`、`deptrace-manifest/2` 和比较输出的原有轨道及证据头部，以便按旧清单复算并核对摘要。历史清单和示例数据无需改写。
-- [中文说明](README.md)和[英文说明](README.en.md)补充源码编译、模拟示例和迁移步骤。运行模拟示例需要 Python 3 和 NumPy。
+- [中文说明](README.zh-CN.md)和[英文说明](README.md)补充源码编译、模拟示例和迁移步骤。运行模拟示例需要 Python 3 和 NumPy。
 
 ## v2.2.0（2026-12-26）— 运行速度大幅提升，结果不变
 
