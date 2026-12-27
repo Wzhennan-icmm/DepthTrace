@@ -1,0 +1,11 @@
+#id	kind	reasons	records	bases	plus	minus
+# A_only/B_only: exclusive combinations of the other policy's failing conditions; counting: records counted by both policies whose counted positions differ, keyed by the causes present (count_deletions, base_quality, mate_overlap, mate_transfer).
+# bases = read-bases (A_only: counted under A; B_only: counted under B; counting: plus - minus); plus/minus = positions counted under A only / under B only.
+# *_any rows: totals per single condition (A_only_any, B_only_any; a record failing several is in several rows) or per cause (counting_any; records overlap, bases add up).
+1	A_only	mapq	2339	350850	350850	0
+1	A_only	supplementary	13	813	813	0
+1	A_only	supplementary+mapq	2	84	84	0
+1	counting	mate_overlap	3848	153670	153670	0
+1	A_only_any	supplementary	15	897	897	0
+1	A_only_any	mapq	2341	350934	350934	0
+1	counting_any	mate_overlap	3848	153670	153670	0

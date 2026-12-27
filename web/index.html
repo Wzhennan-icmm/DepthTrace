@@ -1,0 +1,2741 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DepthTrace</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23257de0%22/%3E%3Cpath d=%22M5 24 L9 15 L13 18 L17 8 L21 14 L25 11 L27 24 Z%22 fill=%22white%22/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.10);--accent:#257de0;--accent-ink:#1757ac;--accent-wash:rgba(37,125,224,.10);--hover:rgba(11,11,11,.05);--danger:#c42f30;--warn:#9a5b00;--good:#006c10;--shadow:0 8px 28px rgba(0,0,0,.14);--field:#fff}
+:root[data-theme=dark]{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);--accent:#338ced;--accent-ink:#84b9f3;--accent-wash:rgba(51,140,237,.16);--hover:rgba(255,255,255,.06);--danger:#eb6263;--warn:#fbb315;--good:#53c556;--shadow:0 8px 28px rgba(0,0,0,.55);--field:#111}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--page);color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.bar{display:flex;align-items:center;gap:8px;padding:6px 12px;background:var(--surface);border-bottom:1px solid var(--border);flex-wrap:wrap}
+header.bar{padding:8px 12px}
+.brand{font-weight:650;font-size:14px;letter-spacing:.2px;margin-right:6px;white-space:nowrap}
+.brand small{font-weight:400;color:var(--ink2);margin-left:6px}
+.spacer{flex:1}
+.btn{border:1px solid var(--border);background:var(--surface);border-radius:6px;padding:4px 10px;height:28px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.ghost:hover{background:var(--hover)}
+.btn.icon{width:28px;padding:0;justify-content:center}
+.btn.on{background:var(--accent-wash);border-color:var(--accent);color:var(--accent-ink)}
+.field{border:1px solid var(--border);background:var(--field);border-radius:6px;height:28px;padding:0 8px;min-width:0}
+.field:focus,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.grp{display:inline-flex;align-items:center;gap:6px}
+.grp>label,.lbl{color:var(--ink2);white-space:nowrap}
+.sep{width:1px;height:20px;background:var(--border);margin:0 4px}
+.chk{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:var(--ink)}
+.chk input{margin:0;accent-color:var(--accent)}
+#files{display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex:1;min-width:200px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:14px;padding:2px 4px 2px 8px;height:26px;background:var(--surface);max-width:260px}
+.chip.off{opacity:.5}
+.chip .key{width:14px;height:3px;border-radius:2px;flex:none}
+.chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.chip .x{border:0;background:transparent;width:20px;height:20px;border-radius:10px;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center}
+.chip .x:hover{background:var(--hover);color:var(--ink)}
+.badge{font-size:11px;border-radius:4px;padding:0 5px;line-height:17px;color:var(--ink2);border:1px solid var(--border)}
+.badge.warn{color:var(--warn);border-color:currentColor}
+.badge.link{cursor:pointer;color:var(--accent-ink);border-color:var(--accent)}
+#locus{width:220px;font-variant-numeric:tabular-nums}
+#binVal{width:72px}
+#mapq{width:48px}#excl{width:58px}
+main{flex:1;display:flex;flex-direction:column;min-height:0}
+#overviewWrap{padding:6px 12px 0 12px}
+#plotWrap{position:relative;flex:1;min-height:160px;overflow-y:auto;overflow-x:hidden;margin:0 12px;background:var(--surface);border:1px solid var(--border);border-radius:8px}
+#plotWrap canvas{position:absolute;left:0;top:0;display:block}
+#overlay{cursor:crosshair}
+#plotWrap.loading #plot{opacity:.45;transition:opacity .2s}
+#progress{position:absolute;left:0;top:0;height:2px;background:var(--accent);width:0;z-index:3;transition:width .2s}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:var(--ink2);text-align:center;padding:20px}
+#empty h2{margin:0;font-size:18px;color:var(--ink);font-weight:600}
+#tip{position:fixed;pointer-events:none;z-index:20;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:8px 10px;min-width:170px;max-width:420px;display:none;font-size:12px}
+#tip .t-head{color:var(--ink2);margin-bottom:4px;font-variant-numeric:tabular-nums}
+#tip .row{display:flex;align-items:center;gap:8px;margin:3px 0}
+#tip .row .lk{width:12px;height:2px;border-radius:1px;flex:none}
+#tip .row b{font-size:13px;font-variant-numeric:tabular-nums}
+#tip .row span{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tip .sub{color:var(--ink2);font-size:11px;margin-left:20px;font-variant-numeric:tabular-nums}
+#status{display:flex;gap:14px;align-items:center;padding:4px 12px;color:var(--ink2);font-size:12px;min-height:26px;font-variant-numeric:tabular-nums;flex-wrap:wrap}
+#status .stbtn{background:none;border:0;padding:0;margin-left:-8px;color:inherit;font:inherit;cursor:pointer;border-bottom:1px dashed currentColor;line-height:1.2}
+#status .stbtn:hover{color:var(--accent)}
+#status .stbtn:empty{display:none}
+#status .err{color:var(--danger)}
+#status .lnk{color:var(--accent-ink);cursor:pointer;text-decoration:underline}
+#bottom{height:270px;display:flex;flex-direction:column;margin:0 12px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;min-height:0}
+#bottom.collapsed{height:34px}
+#resizer{height:6px;cursor:ns-resize;margin:0 12px}
+.tabs{display:flex;gap:2px;padding:4px 6px 0;border-bottom:1px solid var(--border);align-items:center}
+.tab{border:0;background:transparent;padding:6px 10px;border-bottom:2px solid transparent;color:var(--ink2)}
+.tab.act{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.pane{flex:1;overflow:auto;position:relative;display:none;min-height:0}
+.pane.act{display:block}
+table.stats{border-collapse:collapse;width:100%;font-size:12px}
+table.stats th,table.stats td{padding:6px 10px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+table.stats th{color:var(--ink2);font-weight:500;position:sticky;top:0;background:var(--surface)}
+table.stats td:first-child,table.stats th:first-child{text-align:left}
+table.stats .lk{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:8px}
+.paneTools{position:absolute;right:8px;top:6px;display:flex;gap:6px;align-items:center;z-index:2}
+.pop{position:absolute;z-index:30;background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow);padding:12px;display:none;min-width:240px;max-height:calc(100vh - 110px);overflow-y:auto}
+.pop.show{display:block}
+.pop h4{margin:4px 0 8px;font-size:12px;color:var(--ink2);font-weight:600}
+.pop .row{display:flex;align-items:center;gap:8px;margin:6px 0;justify-content:space-between}
+.pop .menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:6px 8px;border-radius:6px}
+.pop .menu button:hover{background:var(--hover)}
+.pop .menu .note{color:var(--ink2);font-size:11px;padding:2px 8px 6px}
+.flags label{display:flex;gap:6px;align-items:center;margin:3px 0}
+.pop .note{color:var(--ink2);font-size:11px;line-height:1.55;margin:2px 0 8px}
+.flags input:disabled+span,.flags label.forced{color:var(--ink2)}
+.styles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 10px}
+.styles button{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:6px 2px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--ink2)}
+.styles button svg{width:34px;height:18px;color:var(--ink2)}
+.styles button:hover{background:var(--hover)}
+.styles button.on{border-color:var(--accent);background:var(--accent-wash);color:var(--accent-ink)}
+.styles button.on svg{color:var(--accent)}
+.pop .row input[type=range]{width:130px;accent-color:var(--accent)}
+.pop .row .val{color:var(--ink2);min-width:42px;text-align:right;font-variant-numeric:tabular-nums;cursor:pointer}
+.chip input[type=color]{width:16px;height:16px;border:0;padding:0;background:none;cursor:pointer;flex:none;border-radius:4px}
+.chip input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.chip input[type=color]::-webkit-color-swatch{border:none;border-radius:4px}
+.chip input[type=color]::-moz-color-swatch{border:none;border-radius:4px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:3px 9px}
+.seg button.on{background:var(--accent-wash);color:var(--accent-ink);font-weight:600}
+#ac{position:fixed;z-index:40;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);max-height:320px;overflow:auto;display:none;min-width:300px}
+#ac div{padding:5px 10px;display:flex;justify-content:space-between;gap:16px;cursor:pointer}
+#ac div.sel,#ac div:hover{background:var(--hover)}
+#ac div span{color:var(--ink2);font-variant-numeric:tabular-nums}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:50}
+.modal.show{display:flex}
+.dlg{background:var(--surface);border-radius:12px;box-shadow:var(--shadow);width:min(860px,94vw);height:min(620px,90vh);display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border)}
+.dlg .hd{padding:12px 14px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--border)}
+.dlg .hd h3{margin:0;font-size:15px;margin-right:8px;white-space:nowrap}
+.dlg .bd{flex:1;overflow:auto}
+.dlg .ft{padding:10px 14px;display:flex;gap:8px;align-items:center;border-top:1px solid var(--border)}
+#fbPath{flex:1}
+.fl{width:100%;border-collapse:collapse}
+.fl td{padding:6px 12px;border-bottom:1px solid var(--grid);white-space:nowrap}
+.fl tr{cursor:default}
+.fl tr:hover{background:var(--hover)}
+.fl tr.sel{background:var(--accent-wash)}
+.fl td.n{width:100%;overflow:hidden;text-overflow:ellipsis;max-width:0}
+.fl td.s,.fl td.d{color:var(--ink2);text-align:right;font-variant-numeric:tabular-nums}
+.ico{display:inline-block;width:16px;text-align:center;margin-right:6px;color:var(--ink2)}
+#toast{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.toast{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;box-shadow:var(--shadow);padding:10px 14px;max-width:460px;white-space:pre-wrap}
+.toast.err{border-left-color:var(--danger)}
+#pGenes.act{display:flex;flex-direction:column}
+.gsbar{display:flex;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--grid);flex-wrap:wrap}
+.gswrap{flex:1;overflow:auto;min-height:0}
+#gsTbl th{cursor:pointer;user-select:none}
+#gsTbl th.sorted{color:var(--ink)}
+#gsTbl tbody tr{cursor:pointer}
+#gsTbl tbody tr:hover{background:var(--hover)}
+#ac .sec{color:var(--ink2);font-size:11px;padding:6px 10px 2px;cursor:default}
+#ac .sec:hover{background:transparent}
+@media (max-width:1600px){.brand small{display:none}#pathIn{width:120px!important}.chip{max-width:200px}header.bar{gap:6px}}
+@media (max-width:1320px){#pathIn{display:none}.chip{max-width:170px}}
+kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:11px;font-family:inherit}
+.help td{padding:3px 10px 3px 0;vertical-align:top}
+.muted{color:var(--ink2)}
+#cmpWrap{padding:6px 10px;overflow:auto}
+#cmpWrap h5{margin:10px 0 4px;font-size:12px}
+#cmpWrap .kv{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px}
+#cmpWrap .kv b{font-variant-numeric:tabular-nums}
+#cmpWrap table.stats td.n{text-align:right;font-variant-numeric:tabular-nums}
+#cmpWrap .ev td{white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+#cmpWrap tr.sub td{color:var(--ink2)}
+#cmpWrap .evsum{font-size:12px;margin:4px 0 6px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+#cmpBtn.on,#cmpBtn.on:hover{border-color:var(--accent);color:var(--accent)}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">DepthTrace<small id="ver"></small></div>
+  <button class="btn primary" id="addBtn" title="浏览并打开 BAM 文件">＋ 添加 BAM</button>
+  <input class="field" id="pathIn" placeholder="或粘贴 BAM 路径后回车" style="width:170px">
+  <div id="files"></div>
+  <button class="btn" id="annotBtn" title="加载基因注释 GFF3 / GTF / BED：显示基因结构、按基因名跳转、按基因统计深度">基因注释</button>
+  <button class="btn" id="refBtn" title="加载参考基因组 FASTA，用于 GC 含量">参考基因组</button>
+  <button class="btn" id="dispBtn">显示 ▾</button>
+  <button class="btn" id="expBtn">导出 ▾</button>
+  <div class="seg" id="themeSeg" title="主题"><button data-v="light">浅色</button><button data-v="dark">深色</button><button data-v="auto">自动</button></div>
+  <button class="btn icon ghost" id="helpBtn" title="帮助 / 快捷键">?</button>
+  <button class="btn ghost" id="quitBtn" title="退出 DepthTrace（关闭后台程序）">退出</button>
+</header>
+<div class="bar" id="toolbar">
+  <div class="grp">
+    <input class="field" id="locus" placeholder="chr1:1,000,000-2,000,000" autocomplete="off" spellcheck="false">
+    <button class="btn" id="goBtn">跳转</button>
+  </div>
+  <div class="grp">
+    <button class="btn icon" id="leftBtn" title="左移 (←)">◀</button>
+    <button class="btn icon" id="rightBtn" title="右移 (→)">▶</button>
+    <button class="btn icon" id="outBtn" title="缩小 (−)">−</button>
+    <button class="btn icon" id="inBtn" title="放大 (+)">+</button>
+    <button class="btn" id="chromBtn" title="显示整条染色体">整条染色体</button>
+    <button class="btn" id="genomeBtn" title="所有染色体拼接显示">全基因组</button>
+    <button class="btn icon" id="backBtn" title="后退 (Backspace)">↶</button>
+  </div>
+  <span class="sep"></span>
+  <div class="grp" title="每个点代表的碱基数；1 = 逐位点">
+    <label for="binVal">Bin</label>
+    <input class="field" id="binVal" value="1000">
+    <select class="field" id="binUnit"><option value="1">bp</option><option value="1000">kb</option><option value="1000000">Mb</option></select>
+    <label class="chk"><input type="checkbox" id="binAuto" checked>自动</label>
+  </div>
+  <span class="sep"></span>
+  <div class="grp">
+    <label for="mapq">MAPQ≥</label><input class="field" id="mapq" value="0">
+    <select class="field" id="alnSel" title="唯一比对：只用唯一比对的 reads&#10;最优比对：每条 read 只用主比对（排除 secondary / supplementary，三代测序常用）">
+      <option value="all">全部比对</option><option value="unique">唯一比对</option><option value="primary">最优比对</option><option value="both">唯一+最优</option>
+    </select>
+    <button class="btn" id="flagBtn" title="更多过滤条件：一致度、比对长度、flag 等">过滤 ▾</button>
+    <button class="btn" id="cmpBtn" title="用两套计数规则比较深度：规则 A = 当前过滤条件，规则 B 在这里设置；显示差值、原因和具体 reads">对比 ▾</button>
+  </div>
+  <span class="spacer"></span>
+  <div class="grp"><label for="styleSel">样式</label>
+    <select class="field" id="styleSel" title="图形样式">
+      <option value="auto">自动</option><option value="area">面积</option><option value="step">阶梯线</option><option value="line">折线</option>
+      <option value="point">点</option><option value="pointline">点+线</option><option value="bar">柱状</option><option value="heat">热图</option>
+    </select></div>
+</div>
+<main>
+  <div id="overviewWrap"><canvas id="overview" height="26"></canvas></div>
+  <div id="status"><span id="stView"></span><span id="stBin"></span><span id="stTime"></span><button class="stbtn" id="stThr" title="计算线程数，点击修改"></button><span id="stMsg"></span></div>
+  <div id="plotWrap">
+    <div id="progress"></div>
+    <canvas id="plot"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="empty"><h2>还没有打开 BAM 文件</h2><div>点击左上角「＋ 添加 BAM」浏览文件，或直接粘贴路径后回车。<br>需要坐标排序的 BAM；没有 .bai/.csi 索引时可以在这里一键建立。</div><button class="btn primary" id="emptyAdd">＋ 添加 BAM</button></div>
+  </div>
+  <div id="resizer" title="拖动调整高度"></div>
+  <div id="bottom">
+    <div class="tabs">
+      <button class="tab act" data-pane="pStats">统计</button>
+      <button class="tab" data-pane="pDist">深度分布</button>
+      <button class="tab" data-pane="pGC">GC-深度</button>
+      <button class="tab" data-pane="pGenes">基因统计</button>
+      <button class="tab" data-pane="pCmp">规则对比</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="collapseBtn" title="收起/展开">▾</button>
+    </div>
+    <div class="pane act" id="pStats"><table class="stats" id="statsTbl"></table></div>
+    <div class="pane" id="pDist">
+      <div class="paneTools"><div class="seg" id="distSeg"><button data-v="freq" class="on">频率</button><button data-v="cum">累积 (≥X)</button></div></div>
+      <canvas id="distCv"></canvas>
+    </div>
+    <div class="pane" id="pGenes">
+      <div class="gsbar">
+        <div class="seg" id="gsScope" title="统计哪些基因"><button data-v="view">当前视图</button><button data-v="all">全部基因</button></div>
+        <div class="seg" id="gsFeat" title="统计基因的哪一部分（同 PanDepth -f）"><button data-v="CDS">CDS</button><button data-v="exon">外显子</button><button data-v="gene">整个基因</button></div>
+        <div class="seg" id="gsLevel" title="按基因合并所有转录本，或像 PanDepth 一样每个转录本一行"><button data-v="gene">按基因</button><button data-v="tx">按转录本</button></div>
+        <button class="btn primary" id="gsRun">计算</button>
+        <input class="field" id="gsFilter" placeholder="筛选基因名 / ID" style="width:150px">
+        <span class="spacer"></span>
+        <span class="muted" id="gsMsg"></span>
+        <button class="btn" id="gsCsv">导出 CSV</button>
+      </div>
+      <div class="gswrap"><table class="stats" id="gsTbl"></table></div>
+    </div>
+    <div class="pane" id="pCmp">
+      <div class="gsbar">
+        <select class="field" id="evSample" title="查看哪个样本的证据"></select>
+        <span class="muted" id="cmpMsg">在「对比 ▾」里启用规则对比后显示两套规则的差异</span>
+        <span class="spacer"></span>
+        <button class="btn" id="evView" title="列出当前视图内两套规则计数不同的全部记录（预览前 300 条）">列出当前视图的证据</button>
+        <button class="btn" id="evDl" title="下载所选区间（未选择时为当前视图）的全部证据，全量不抽样">导出证据 TSV</button>
+        <button class="btn" id="cmpMan" title="下载复算清单：输入身份（含记录内容摘要）、两套完整规则、实际查询区间、全部无损输出的内容摘要和复算命令；用 depthtrace replay 核对">导出复算清单</button>
+        <button class="btn" id="cmpZip" title="下载结果包（zip）：复算清单 + 与命令行 compare 相同的无损输出（逐碱基轨道、区间、原因、全部证据）；用 depthtrace verify 核对">导出结果包</button>
+      </div>
+      <div class="gswrap" id="cmpWrap"></div>
+    </div>
+    <div class="pane" id="pGC">
+      <div class="paneTools"><select class="field" id="gcTrack"></select></div>
+      <canvas id="gcCv"></canvas>
+      <div id="gcMsg" class="muted" style="padding:24px;display:none"></div>
+    </div>
+  </div>
+</main>
+
+<div class="pop" id="thrPop" style="width:300px">
+  <h4>计算线程数</h4>
+  <div class="row" style="justify-content:flex-start;gap:6px"><input class="field" id="thrIn" style="width:64px"><span class="muted" id="thrCpu"></span><button class="btn" id="thrAll" style="margin-left:auto">用全部核</button></div>
+  <div class="note" id="thrNote">线程越多算得越快；在多人共用的服务器上可以调小，CPU 占用不会超过这个数。设置保存在本机浏览器里，下次打开自动使用。</div>
+</div>
+<div class="pop" id="flagPop" style="width:440px">
+  <h4>比对质量</h4>
+  <div class="row"><span class="lbl">比对类型</span><div class="seg" id="alnSeg"><button data-v="all">全部比对</button><button data-v="unique">唯一比对</button><button data-v="primary">最优比对</button><button data-v="both">唯一+最优</button></div></div>
+  <div class="note">唯一比对：去掉 MAPQ=0、次要比对，以及比对软件标为多重比对的 reads（NH&gt;1、XS≥AS、X0&gt;1、XT:A:R）；要更严格可同时提高 MAPQ。<br>最优比对：每条 read 只用主比对，排除次要 (0x100) 和补充 (0x800) 比对，PacBio / ONT 常用。</div>
+  <div class="row" style="justify-content:flex-start"><label class="lbl" for="minIdent">一致度 ≥</label><input class="field" id="minIdent" value="0" style="width:58px"><span class="muted">%</span>
+    <label class="lbl" for="minLen" style="margin-left:18px">比对长度 ≥</label><input class="field" id="minLen" value="0" style="width:76px"><span class="muted">bp</span></div>
+  <div class="note">一致度 = 匹配 ÷（匹配 + 错配 + 插入/缺失次数），即 1 − minimap2 的 de，需要 NM 标签；比对长度 = read 上参与比对的碱基数（不含剪切）。0 表示不限。</div>
+  <div class="row" style="justify-content:flex-start"><span class="lbl">MAPQ=255（不可用）</span><select class="field" id="mq255Sel"><option value="keep">保留</option><option value="drop">去除</option></select>
+    <span class="lbl" style="margin-left:14px">一致度无法计算</span><select class="field" id="noIdSel"><option value="keep">保留</option><option value="drop">去除</option></select></div>
+  <div class="note">设置 MAPQ 门槛时，MAPQ=255 表示比对质量不可用（STAR 用它表示唯一比对）；设置一致度时，没有 NM、=/X 或 de 的 reads 无法判断。两类 reads 都会计数并提示。门槛都含等号（MAPQ=30 通过 MAPQ≥30）。</div>
+  <div class="row" style="justify-content:flex-start"><label class="lbl" for="minBQ">碱基质量 ≥</label><input class="field" id="minBQ" value="0" style="width:48px">
+    <span class="lbl" style="margin-left:14px">没有碱基质量</span><select class="field" id="noQualSel"><option value="keep">保留</option><option value="drop">去除</option></select></div>
+  <div class="note">质量低于门槛的 M/=/X 碱基不计入深度（同 samtools depth -q；缺失 D 没有碱基，不受影响）。QUAL 为 * 的 reads 无法判断，保留时全部碱基计入。</div>
+  <h4 style="margin-top:12px">排除含有以下任一 flag 的 reads（-x）</h4>
+  <div class="row" style="justify-content:flex-start"><label class="lbl" for="excl">排除 flag</label><input class="field" id="excl" value="1796" style="width:64px"></div>
+  <div class="flags" id="flagList"></div>
+  <h4 style="margin-top:12px">深度计算</h4>
+  <label class="chk"><input type="checkbox" id="countDel"> 缺失位点 (CIGAR D) 计入深度（samtools depth -J）</label><br>
+  <label class="chk" style="margin-top:6px"><input type="checkbox" id="noOverlap"> 配对 reads 重叠区域只计一次（samtools depth -s）</label>
+  <div class="row" style="margin-top:10px"><span class="lbl">必须包含的 flag (-incl)</span><input class="field" id="incl" value="0" style="width:64px"></div>
+  <div class="muted" style="font-size:11px;margin-top:6px">默认与 PanDepth / samtools depth 一致：排除 1796（未比对、次要比对、QC失败、重复），MAPQ≥0，只统计 M/=/X。</div>
+</div>
+
+<div class="pop" id="cmpPop" style="width:470px">
+  <h4>两套计数规则对比</h4>
+  <label class="chk"><input type="checkbox" id="cmpOn"> 启用对比（规则 A = 工具栏当前的过滤条件）</label>
+  <div class="note" id="cmpANote"></div>
+  <h4 style="margin-top:10px">规则 B</h4>
+  <div class="row"><span class="lbl">比对类型</span><div class="seg" id="bAlnSeg"><button data-v="all">全部比对</button><button data-v="unique">唯一比对</button><button data-v="primary">最优比对</button><button data-v="both">唯一+最优</button></div></div>
+  <div class="row" style="justify-content:flex-start"><label class="lbl" for="bMapq">MAPQ ≥</label><input class="field" id="bMapq" style="width:48px">
+    <label class="lbl" for="bMinIdent" style="margin-left:14px">一致度 ≥</label><input class="field" id="bMinIdent" style="width:52px"><span class="muted">%</span>
+    <label class="lbl" for="bMinLen" style="margin-left:14px">比对长度 ≥</label><input class="field" id="bMinLen" style="width:64px"></div>
+  <div class="row" style="justify-content:flex-start"><label class="lbl" for="bExcl">排除 flag</label><input class="field" id="bExcl" style="width:64px">
+    <label class="lbl" for="bIncl" style="margin-left:14px">需含 flag</label><input class="field" id="bIncl" style="width:64px"></div>
+  <div class="row" style="justify-content:flex-start"><label class="chk"><input type="checkbox" id="bDel"> 缺失 (D) 计入深度</label>
+    <label class="chk" style="margin-left:14px"><input type="checkbox" id="bOv"> 配对重叠只计一次</label></div>
+  <div class="row" style="justify-content:flex-start"><span class="lbl">MAPQ=255</span><select class="field" id="b255"><option value="keep">保留</option><option value="drop">去除</option></select>
+    <span class="lbl" style="margin-left:14px">一致度无法计算</span><select class="field" id="bNoId"><option value="keep">保留</option><option value="drop">去除</option></select></div>
+  <div class="row" style="justify-content:flex-start"><label class="lbl" for="bMinBQ">碱基质量 ≥</label><input class="field" id="bMinBQ" style="width:48px">
+    <span class="lbl" style="margin-left:14px">没有碱基质量</span><select class="field" id="bNoQual"><option value="keep">保留</option><option value="drop">去除</option></select></div>
+  <div class="row" style="justify-content:flex-start;gap:6px"><button class="btn" id="bCopyA">B = A</button><button class="btn" id="bPresetQ">B = A + MAPQ≥30</button><button class="btn" id="bPresetP">B = A + 最优比对</button><button class="btn" id="bPresetU" title="不可判断属性的敏感性：B 与 A 相同，但 MAPQ=255、一致度无法计算、没有碱基质量的 reads 全部去除；下穿的位置就是结论依赖这些 reads 的位置">B = A，不可判断→去除</button></div>
+  <h4 style="margin-top:10px">覆盖阈值</h4>
+  <div class="row" style="justify-content:flex-start"><label class="lbl" for="cmpT">T =</label><input class="field" id="cmpT" style="width:56px"><span class="muted">×：统计 A≥T 而 B&lt;T（下穿）与反向（上穿）的碱基</span></div>
+  <div class="note">每个样本画出 A（彩色）和 B（灰色）两条深度；下方 Δ 轨道向上是只按 A 计数的深度，向下是只按 B 计数的深度，黑线是净差 A−B（两者抵消时也能看出来）。单击图中任意位置，在底部「规则对比」页签查看该处的原因组合和具体 reads，并可导出全部证据与复算清单。只支持染色体或区域视图。</div>
+</div>
+
+<div class="pop" id="dispPop" style="width:350px">
+  <h4>图形样式</h4>
+  <div class="styles" id="styleTiles"><button data-v="auto" title="自动"><svg viewBox="0 0 35 18"><path d="M2 15V9h3V6h3v9z" fill="currentColor" opacity=".35"/><path d="M11 15V5h3v10zM16 15V8h3v10zM21 15V3h3v12z" fill="currentColor" opacity=".35"/><path d="M27 12l3-6 3 9" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>自动</button><button data-v="area" title="面积"><svg viewBox="0 0 35 18"><path d="M1 16V9h5V5h5v5h5V3h5v6h5V7h7v9z" fill="currentColor" opacity=".25"/><path d="M1 9h5V5h5v5h5V3h5v6h5V7h7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>面积</button><button data-v="step" title="阶梯线"><svg viewBox="0 0 35 18"><path d="M1 9h5V5h5v5h5V3h5v6h5V7h7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>阶梯线</button><button data-v="line" title="折线"><svg viewBox="0 0 35 18"><path d="M1 11l5-5 5 6 5-9 5 7 5-3 7 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>折线</button><button data-v="point" title="点"><svg viewBox="0 0 35 18"><g fill="currentColor"><circle cx="3" cy="11" r="1.8"/><circle cx="8" cy="7" r="1.8"/><circle cx="13" cy="12" r="1.8"/><circle cx="18" cy="4" r="1.8"/><circle cx="23" cy="10" r="1.8"/><circle cx="28" cy="7" r="1.8"/><circle cx="32" cy="9" r="1.8"/></g></svg>点</button><button data-v="pointline" title="点+线"><svg viewBox="0 0 35 18"><path d="M3 11l5-4 5 5 5-8 5 6 5-3 4 2" fill="none" stroke="currentColor" stroke-width="1.3"/><g fill="currentColor"><circle cx="3" cy="11" r="1.9"/><circle cx="8" cy="7" r="1.9"/><circle cx="13" cy="12" r="1.9"/><circle cx="18" cy="4" r="1.9"/><circle cx="23" cy="10" r="1.9"/><circle cx="28" cy="7" r="1.9"/><circle cx="32" cy="9" r="1.9"/></g></svg>点+线</button><button data-v="bar" title="柱状"><svg viewBox="0 0 35 18"><g fill="currentColor"><rect x="1" y="8" width="4" height="9" rx="1"/><rect x="7" y="4" width="4" height="13" rx="1"/><rect x="13" y="10" width="4" height="7" rx="1"/><rect x="19" y="2" width="4" height="15" rx="1"/><rect x="25" y="7" width="4" height="10" rx="1"/><rect x="31" y="9" width="3" height="8" rx="1"/></g></svg>柱状</button><button data-v="heat" title="热图"><svg viewBox="0 0 35 18"><g fill="currentColor"><rect x="1" y="4" width="5" height="10" opacity=".2"/><rect x="6" y="4" width="5" height="10" opacity=".45"/><rect x="11" y="4" width="5" height="10" opacity=".9"/><rect x="16" y="4" width="5" height="10" opacity=".6"/><rect x="21" y="4" width="5" height="10" opacity=".3"/><rect x="26" y="4" width="7" height="10" opacity=".75"/></g></svg>热图</button></div>
+  <div class="row"><span class="lbl">线宽</span><input type="range" id="lineW" min="0.5" max="5" step="0.25"><span class="val" id="lineWv" title="单击恢复自动"></span></div>
+  <div class="row"><span class="lbl">点大小（半径）</span><input type="range" id="ptR" min="0.75" max="7" step="0.25"><span class="val" id="ptRv" title="单击恢复自动"></span></div>
+  <div class="row"><span class="lbl">不透明度</span><input type="range" id="opac" min="0.1" max="1" step="0.05"><span class="val" id="opacv" title="单击恢复自动"></span></div>
+  <div class="row"><span class="lbl">平滑曲线（移动平均）</span><select class="field" id="smooth"><option value="0">关闭</option><option value="3">3 点</option><option value="5">5 点</option><option value="9">9 点</option><option value="15">15 点</option><option value="31">31 点</option><option value="61">61 点</option></select></div>
+  <div class="row"><span class="lbl">样本颜色</span><span class="muted" style="font-size:11px">单击文件标签上的色块修改</span><button class="btn" id="resetColors">恢复默认</button></div>
+  <h4 style="margin-top:12px">坐标与布局</h4>
+  <div class="row"><span class="lbl">布局</span><div class="seg" id="layoutSeg"><button data-v="stack">分轨</button><button data-v="overlay">叠加</button></div></div>
+  <div class="row"><span class="lbl">Y 轴</span><div class="seg" id="yModeSeg"><button data-v="robust" title="按 99.5% 分位数，避免少数高峰压扁曲线">稳健</button><button data-v="max">最大值</button><button data-v="shared">统一</button><button data-v="fixed">固定</button></div></div>
+  <div class="row"><span class="lbl">固定上限</span><input class="field" id="yFixed" value="100" style="width:80px"></div>
+  <div class="row"><span class="lbl">刻度</span><div class="seg" id="yScaleSeg"><button data-v="lin">线性</button><button data-v="log">对数</button></div></div>
+  <div class="row"><span class="lbl">范围带</span><div class="seg" id="envSeg"><button data-v="bin" title="合并显示时，每个像素内各 bin 均值的最小~最大">bin 均值</button><button data-v="base" title="每个点内逐碱基深度的最小~最大">逐碱基</button><button data-v="none">无</button></div></div>
+  <div class="row"><span class="lbl">轨道高度</span><input type="range" id="trackH" min="70" max="360" value="0" style="width:120px"><span id="trackHv" class="muted">自动</span></div>
+  <div class="row"><label class="chk"><input type="checkbox" id="meanLine" checked> 显示区域均值线</label></div>
+  <div class="row"><label class="chk"><input type="checkbox" id="gcOn"> 显示 GC 含量轨道（需参考基因组）</label></div>
+</div>
+
+<div class="pop" id="expPop">
+  <div class="menu">
+    <h4>图片</h4>
+    <button data-x="png">PNG 图片（2 倍分辨率）</button>
+    <button data-x="svg">SVG 矢量图（可编辑，适合论文）</button>
+    <label class="chk" style="padding:2px 8px 8px" title="和图片一起下载当前区域每个碱基的深度（含 0），每列一个样本；区域超过 1 Mb 时自动压缩为 .gz"><input type="checkbox" id="expSiteImg"> 同时导出所有碱基的深度（.depth.txt）</label>
+    <h4>当前视图的数据（完整分辨率）</h4>
+    <div class="row" style="justify-content:flex-start;gap:6px;padding:2px 8px 6px" title="窗口统计用的窗口大小和步长，同 bedtools makewindows -w / -s。&#10;窗口留空 = 当前 bin；步长留空 = 窗口大小（不重叠）；步长小于窗口时为重叠的滑动窗口。&#10;可以写 10k、1.5kb 这样的值。">
+      <label class="lbl" for="expWin">窗口</label><input class="field" id="expWin" placeholder="当前 bin" style="width:76px">
+      <label class="lbl" for="expStep" style="margin-left:6px">步长</label><input class="field" id="expStep" placeholder="= 窗口" style="width:76px"><span class="muted">bp</span>
+    </div>
+    <button data-x="pandepth">窗口统计 · PanDepth win.stat 格式</button>
+    <button data-x="bedgraph">bedGraph（IGV / UCSC 可直接加载）</button>
+    <button data-x="detail">窗口统计 · 含最小/最大深度</button>
+    <button data-x="site">逐位点深度（仅深度&gt;0）</button>
+    <button data-x="siteall">逐位点深度（含 0，samtools depth -a）</button>
+    <div class="note">多个样本时，窗口数据导出为矩阵（每列一个样本）。</div>
+    <label class="chk" style="padding:2px 8px 8px"><input type="checkbox" id="expGz"> gzip 压缩（BGZF，可 tabix）</label>
+    <h4>统计</h4>
+    <button data-x="stats">统计表 CSV</button>
+  </div>
+</div>
+
+<div class="pop" id="helpPop" style="width:420px">
+  <h4>鼠标</h4>
+  <table class="help">
+    <tr><td>拖动选择</td><td>放大到所选区域</td></tr>
+    <tr><td>滚轮</td><td>以鼠标位置为中心缩放</td></tr>
+    <tr><td><kbd>Shift</kbd>+拖动 / 中键拖动</td><td>平移</td></tr>
+    <tr><td>双击</td><td>缩小 2 倍</td></tr>
+    <tr><td>全基因组视图中单击</td><td>进入该染色体</td></tr>
+    <tr><td>顶部染色体条</td><td>单击跳转、拖动平移</td></tr>
+    <tr><td>文件标签上的色块</td><td>修改该样本颜色</td></tr>
+    <tr><td>基因轨道</td><td>悬停看基因信息，单击放大到该基因</td></tr>
+    <tr><td>区域框输入基因名</td><td>加载注释后可直接跳到基因（如 TP53）</td></tr>
+    <tr><td>规则对比时单击</td><td>查看该处差异的原因组合和具体 reads</td></tr>
+  </table>
+  <h4>键盘</h4>
+  <table class="help">
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>平移</td></tr>
+    <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>放大 / 缩小</td></tr>
+    <tr><td><kbd>Backspace</kbd></td><td>后退到上一个视图</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>取消计算 / 关闭菜单</td></tr>
+  </table>
+  <h4>说明</h4>
+  <div class="muted" style="font-size:12px">工具栏「样式」可切换面积、阶梯线、折线、点、点+线、柱状、热图；「显示」菜单里可调线宽、点大小、不透明度和平滑曲线。「自动」bin 让每个像素约对应 1 个 bin；放大到足够近时自动变为逐位点。手动设定 bin 后缩小视图，一个像素会合并多个 bin，此时浅色范围带显示这些 bin 均值的最小~最大。统计表始终按当前区域逐碱基精确计算。</div>
+</div>
+
+<div class="modal" id="fbModal">
+  <div class="dlg">
+    <div class="hd"><h3 id="fbTitle">打开 BAM 文件</h3>
+      <button class="btn icon" id="fbUp" title="上一级">↑</button>
+      <button class="btn" id="fbHome" title="主目录">主目录</button>
+      <select class="field" id="fbRoots" style="display:none"></select>
+      <input class="field" id="fbPath" spellcheck="false">
+      <button class="btn" id="fbGo">前往</button>
+    </div>
+    <div class="bd"><table class="fl" id="fbList"></table></div>
+    <div class="ft"><label class="chk"><input type="checkbox" id="fbAll"> 显示所有文件</label><span class="spacer"></span><span class="muted" id="fbSel"></span><button class="btn" id="fbCancel">取消</button><button class="btn primary" id="fbOk" disabled>打开</button></div>
+  </div>
+</div>
+<div class="modal" id="byeModal"><div class="dlg" style="height:auto;width:min(460px,90vw)"><div class="hd"><h3>DepthTrace 已退出</h3></div><div class="bd" style="padding:16px 18px;line-height:1.7">后台程序已关闭，可以关闭这个页面了。<br>需要时重新打开 DepthTrace 即可。</div></div></div>
+<div id="ac"></div>
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+(() => {
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmtInt = v => Math.round(v).toLocaleString('en-US');
+function fmtBp(v) {
+  v = Math.abs(v);
+  if (v >= 1e9) return (v / 1e9).toFixed(v % 1e9 ? 2 : 0) + ' Gb';
+  if (v >= 1e6) return +(v / 1e6).toFixed(2) + ' Mb';
+  if (v >= 1e3) return +(v / 1e3).toFixed(2) + ' kb';
+  return Math.round(v) + ' bp';
+}
+function fmtDepth(v) {
+  if (v == null || !isFinite(v)) return '—';
+  if (v >= 1000) return fmtInt(v);
+  if (v >= 100) return v.toFixed(0);
+  if (v >= 10) return v.toFixed(1);
+  return v.toFixed(2);
+}
+function fmtCompact(v) {
+  const a = Math.abs(v);
+  if (a >= 1e6) return +(v / 1e6).toFixed(1) + 'M';
+  if (a >= 1e4) return +(v / 1e3).toFixed(0) + 'K';
+  if (a >= 1000) return fmtInt(v);
+  return +v.toFixed(a < 10 && v % 1 ? 1 : 0) + '';
+}
+function niceStep(raw) {
+  if (!(raw > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const m = raw / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+}
+function niceBin(v) {
+  if (v <= 1) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 && p >= 10 ? 2.5 : m <= 5 ? 5 : 10) * p;
+}
+function fmtSize(b) {
+  if (b >= 1 << 30) return (b / (1 << 30)).toFixed(1) + ' GB';
+  if (b >= 1 << 20) return (b / (1 << 20)).toFixed(1) + ' MB';
+  if (b >= 1 << 10) return (b / (1 << 10)).toFixed(0) + ' KB';
+  return b + ' B';
+}
+function parsePosStr(s) {
+  s = s.replace(/[,_\s]/g, '');
+  const m = /^([0-9]*\.?[0-9]+(?:e[0-9]+)?)([kKmMgG]?)[bB]?$/.exec(s);
+  if (!m) return NaN;
+  const mult = { '': 1, k: 1e3, K: 1e3, m: 1e6, M: 1e6, g: 1e9, G: 1e9 }[m[2]];
+  return Math.round(parseFloat(m[1]) * mult);
+}
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+// ------------------------------------------------------------ theme
+const THEMES = {
+  light: { surface: '#ffffff', ink: '#191919', ink2: '#666666', grid: '#e7e7e7', axis: '#c2c2c2', accent: '#257de0', band: 'rgba(11,11,11,0.025)', gc: '#666666',
+    series: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'], extra: '#8a8a8a',
+    heat: ['#f3f8fe', '#c6ddf8', '#86b6ef', '#3f87de', '#1d58ad', '#0b2c60'] },
+  dark: { surface: '#191919', ink: '#efefef', ink2: '#9c9c9c', grid: '#303030', axis: '#474747', accent: '#338ced', band: 'rgba(255,255,255,0.03)', gc: '#9c9c9c',
+    series: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'], extra: '#7a7a7a',
+    heat: ['#1c232c', '#1e3b60', '#2861a6', '#4a8fe1', '#8fc0f4', '#e0eefd'] },
+};
+let TH = THEMES.light;
+const mql = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const pref = S.theme;
+  const eff = pref === 'auto' ? (mql.matches ? 'dark' : 'light') : pref;
+  document.documentElement.dataset.theme = eff;
+  TH = THEMES[eff];
+  $$('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === pref));
+  renderFiles(); draw(); drawOverview(); renderBottom();
+}
+mql.addEventListener('change', () => S.theme === 'auto' && applyTheme());
+const colorOf = f => f.color || (f.slot < 8 ? TH.series[f.slot] : TH.extra);
+function heatColor(f) {
+  const st = TH.heat;
+  f = clamp(f, 0, 1) * (st.length - 1);
+  const i = Math.min(st.length - 2, Math.floor(f)), t = f - i;
+  const a = parseInt(st[i].slice(1), 16), b = parseInt(st[i + 1].slice(1), 16);
+  const ch = sh => Math.round((a >> sh & 255) * (1 - t) + (b >> sh & 255) * t);
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+}
+function smoothArr(arr, k) {
+  const h = k >> 1, n = arr.length, out = new Float64Array(n), ps = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) ps[i + 1] = ps[i] + arr[i];
+  for (let i = 0; i < n; i++) { const a = Math.max(0, i - h), b = Math.min(n, i + h + 1); out[i] = (ps[b] - ps[a]) / (b - a); }
+  return out;
+}
+
+// ------------------------------------------------------------ state
+const S = {
+  theme: 'light', files: [], info: null,
+  view: null, history: [],
+  bin: { auto: true, value: 1000 },
+  filter: { mapq: 0, excl: 1796, incl: 0, countDel: false, noOverlap: false, unique: false, primary: false, minIdent: 0, minLen: 0, mapq255Drop: false, noIdentDrop: false, minBaseQ: 0, noQualDrop: false },
+  disp: { style: 'auto', layout: 'stack', ymode: 'robust', yfixed: 100, yscale: 'lin', env: 'bin', trackH: 0, meanLine: true, gc: false, siteWithImg: true, threads: 0,
+    lineW: 0, ptR: 0, opacity: 0, smooth: 0 },
+  colors: {},
+  data: null, dataView: null, job: null, seq: 0, loading: false,
+  ref: '', distMode: 'freq', gcTrack: null, nextSlot: 0,
+  annot: null, genes: null, hlGene: null, gsSeq: 0,
+  gs: { scope: 'view', feature: 'CDS', level: 'gene', data: null, key: '', sortK: null, sortDir: 1, filter: '' },
+  cmp: { on: false, T: 10, filter: { mapq: 30, excl: 1796, incl: 0, countDel: false, noOverlap: false, unique: false, primary: false, minIdent: 0, minLen: 0, mapq255Drop: false, noIdentDrop: false, minBaseQ: 0, noQualDrop: false } },
+  cmpSel: null, evid: null, evSeq: 0, evSample: null,
+};
+const LS = 'depthtrace:v1';
+function save() {
+  try {
+    localStorage.setItem(LS, JSON.stringify({ theme: S.theme, bin: S.bin, filter: S.filter, disp: S.disp, view: S.view, distMode: S.distMode,
+      lastDir: S.lastDir, slots: Object.fromEntries(S.files.map(f => [f.path, f.slot])), colors: S.colors,
+      gs: { scope: S.gs.scope, feature: S.gs.feature, level: S.gs.level }, cmp: S.cmp }));
+  } catch (e) { /* storage unavailable */ }
+}
+function load() {
+  try {
+    const o = JSON.parse(localStorage.getItem(LS) || localStorage.getItem('deptrace:v1') || 'null');
+    if (!o) return null;
+    Object.assign(S.bin, o.bin || {}); Object.assign(S.filter, o.filter || {}); Object.assign(S.disp, o.disp || {});
+    S.theme = o.theme || 'light'; S.distMode = o.distMode || 'freq'; S.lastDir = o.lastDir; S.colors = o.colors || {};
+    if (o.gs) Object.assign(S.gs, o.gs);
+    if (o.cmp) { S.cmp.on = !!o.cmp.on; S.cmp.T = o.cmp.T || 10; Object.assign(S.cmp.filter, o.cmp.filter || {}); }
+    if (!['auto', 'area', 'step', 'line', 'point', 'pointline', 'bar', 'heat'].includes(S.disp.style)) S.disp.style = 'auto';
+    return o;
+  } catch (e) { return null; }
+}
+
+// ------------------------------------------------------------ api
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  let r;
+  try { r = await fetch(path, opt); } catch (e) { throw new Error('无法连接 DepthTrace 服务（程序是否已关闭？）'); }
+  if (r.status === 401) throw new Error('访问令牌无效：请使用 DepthTrace 启动时显示的完整链接打开页面');
+  const j = await r.json().catch(() => ({ error: r.statusText }));
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+  return j;
+}
+class Cancelled extends Error {}
+async function waitJob(id, onProgress) {
+  for (;;) {
+    const j = await api(`/api/job?id=${encodeURIComponent(id)}&wait=350`);
+    if (j.state === 'running') { onProgress && onProgress(j); continue; }
+    if (j.state === 'done') return j;
+    if (j.state === 'cancelled') throw new Cancelled('cancelled');
+    throw new Error(j.error || '任务失败');
+  }
+}
+function toast(msg, err) {
+  // the same message already on screen: keep one and restart its timer
+  let d = [...$('#toast').children].find(x => x.textContent === msg);
+  if (d) clearTimeout(d._t);
+  else {
+    d = document.createElement('div');
+    d.className = 'toast' + (err ? ' err' : '');
+    d.textContent = msg;
+    $('#toast').appendChild(d);
+  }
+  d._t = setTimeout(() => d.remove(), err ? 9000 : 4000);
+}
+
+// ------------------------------------------------------------ files
+const primary = () => S.files.find(f => f.visible) || S.files[0];
+const cmpActive = () => S.cmp.on && S.view && S.view.mode === 'region';
+const visibleFiles = () => S.files.filter(f => f.visible && f.index);
+function addFileInfo(fi, slotHint) {
+  let f = S.files.find(x => x.id === fi.id);
+  if (f) { Object.assign(f, fi); return f; }
+  const used = new Set(S.files.map(x => x.slot));
+  let slot = slotHint != null && !used.has(slotHint) ? slotHint : 0;
+  while (used.has(slot)) slot++;
+  f = Object.assign({ visible: true, slot }, fi);
+  if (S.colors[f.path]) f.color = S.colors[f.path];
+  S.files.push(f);
+  return f;
+}
+async function openPaths(paths) {
+  for (const p of paths) {
+    try {
+      const fi = await api('/api/open', { path: p });
+      const f = addFileInfo(fi);
+      if (!f.index) toast(`${f.name} 没有索引，可点击文件标签上的「建立索引」`);
+    } catch (e) { toast(`打开 ${p} 失败：${e.message}`, true); }
+  }
+  renderFiles(); save();
+  if (!S.view && primary()) defaultView();
+  else requestData();
+}
+function renderFiles() {
+  const box = $('#files');
+  box.textContent = '';
+  for (const f of S.files) {
+    const c = document.createElement('div');
+    c.className = 'chip' + (f.visible ? '' : ' off');
+    c.title = `${f.path}\n大小 ${fmtSize(f.size)} · 索引 ${f.index || '无'}${f.indexPath ? ' (' + f.indexPath + ')' : ''}${f.indexNote ? '\n' + f.indexNote : ''}\n平均读长 ${f.readLen} bp\n单击名称：显示/隐藏`;
+    const k = document.createElement('input'); k.type = 'color'; k.value = colorOf(f); k.title = '修改该样本的颜色';
+    k.oninput = () => { f.color = k.value; draw(); renderBottom(); };
+    k.onchange = () => { f.color = k.value; S.colors[f.path] = k.value; save(); renderFiles(); draw(); renderBottom(); };
+    const n = document.createElement('span'); n.className = 'nm'; n.textContent = f.sample && !f.name.includes(f.sample) ? `${f.sample} · ${f.name}` : f.name;
+    n.onclick = () => { f.visible = !f.visible; renderFiles(); requestData(); };
+    c.append(k, n);
+    if (!f.index) {
+      const b = document.createElement('span');
+      if (f.indexing != null) { b.className = 'badge'; b.textContent = `建立索引 ${Math.round(f.indexing * 100)}%`; }
+      else { b.className = 'badge link'; b.textContent = '建立索引'; b.onclick = () => buildIndex(f); }
+      c.append(b);
+    } else if (f.indexNote) {
+      const b = document.createElement('span'); b.className = 'badge warn'; b.textContent = '!'; b.title = f.indexNote; c.append(b);
+    }
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = '×'; x.title = '关闭';
+    x.onclick = async () => {
+      try { await api('/api/close', { id: f.id }); } catch (e) { /* ignore */ }
+      S.files = S.files.filter(y => y !== f); renderFiles(); save();
+      if (!S.files.length) { S.data = null; S.view = null; updateEmpty(); draw(); renderBottom(); drawOverview(); } else requestData();
+    };
+    c.append(x);
+    box.append(c);
+  }
+  updateEmpty();
+}
+async function buildIndex(f) {
+  try {
+    const { job } = await api('/api/index', { id: f.id });
+    f.indexing = 0; renderFiles();
+    const j = await waitJob(job, p => { f.indexing = p.progress; renderFiles(); });
+    delete f.indexing;
+    Object.assign(f, j.result);
+    renderFiles();
+    toast(f.indexPath ? `索引已建立：${f.indexPath}` : (f.indexNote || '索引已建立（内存）'));
+    if (!S.view) defaultView(); else requestData();
+  } catch (e) { delete f.indexing; renderFiles(); if (!(e instanceof Cancelled)) toast('建立索引失败：' + e.message, true); }
+}
+function updateEmpty() {
+  const em = $('#empty');
+  if (!S.files.length) { em.style.display = 'flex'; return; }
+  if (!visibleFiles().length) {
+    em.style.display = 'flex';
+    em.innerHTML = '';
+    const h = document.createElement('h2');
+    const anyNoIdx = S.files.some(f => !f.index);
+    h.textContent = anyNoIdx ? '需要先建立索引' : '所有文件均已隐藏';
+    const d = document.createElement('div');
+    d.textContent = anyNoIdx ? '点击文件标签上的「建立索引」（会扫描整个 BAM 一次），完成后即可快速浏览任意区域。' : '单击上方文件名可重新显示。';
+    em.append(h, d);
+    return;
+  }
+  em.style.display = 'none';
+}
+
+// ------------------------------------------------------------ view
+function refs() { const f = primary(); return f ? f.refs : []; }
+function refByName(name) {
+  const rs = refs();
+  const hit = rs.find(r => r.name === name) || rs.find(r => r.name === 'chr' + name) || rs.find(r => 'chr' + r.name === name) ||
+    rs.find(r => r.name.toLowerCase() === String(name).toLowerCase());
+  if (hit) return hit;
+  if (/^(mt|chrm|m|chrmt)$/i.test(String(name))) return rs.find(r => /^(chrM|MT|M|chrMT)$/.test(r.name));
+  return undefined;
+}
+function defaultView() {
+  const rs = refs();
+  if (!rs.length) return;
+  const f = primary();
+  const r = rs.find(x => x.mapped > 0) || rs[0];
+  const big = f && f.size > 2 * 2 ** 30;
+  setView({ mode: 'region', chrom: r.name, start: 0, end: big ? Math.min(r.len, 10e6) : r.len }, false);
+}
+function normView(v) {
+  if (v.mode === 'genome') return { mode: 'genome' };
+  const r = refByName(v.chrom);
+  if (!r) return null;
+  let w = v.end - v.start;
+  const minW = Math.min(r.len, 40);
+  if (w < minW) { const c = (v.start + v.end) / 2; v.start = c - minW / 2; v.end = c + minW / 2; w = minW; }
+  if (w > r.len) { v.start = 0; v.end = r.len; }
+  if (v.start < 0) { v.end -= v.start; v.start = 0; }
+  if (v.end > r.len) { v.start -= v.end - r.len; v.end = r.len; }
+  return { mode: 'region', chrom: r.name, start: Math.max(0, Math.round(v.start)), end: Math.min(r.len, Math.round(v.end)) };
+}
+function setView(v, push = true, fetchNow = true) {
+  const nv = normView({ ...v });
+  if (!nv) { toast('找不到染色体 ' + v.chrom, true); return; }
+  const now = performance.now();
+  if (push && S.view && JSON.stringify(S.view) !== JSON.stringify(nv) && now - (S.lastPush || 0) > 700) { S.history.push(S.view); if (S.history.length > 100) S.history.shift(); }
+  if (push) S.lastPush = now;
+  S.view = nv;
+  updateLocus();
+  draw(); drawOverview();
+  if (fetchNow) requestData(); else requestDataSoon();
+  save();
+}
+function updateLocus() {
+  const v = S.view;
+  $('#locus').value = !v ? '' : v.mode === 'genome' ? '全基因组' : `${v.chrom}:${fmtInt(v.start + 1)}-${fmtInt(v.end)}`;
+}
+function parseLocus(s) {
+  s = s.trim();
+  if (!s) return null;
+  if (/^(全基因组|genome|all)$/i.test(s)) return { mode: 'genome' };
+  if (refByName(s)) { const r = refByName(s); return { mode: 'region', chrom: r.name, start: 0, end: r.len }; }
+  const m = /^(.+?):([^-]+)(?:-(.+))?$/.exec(s.replace(/\s+/g, ''));
+  if (!m) return { err: `找不到 ${s}` };
+  const r = refByName(m[1]);
+  if (!r) return { err: `找不到染色体 ${m[1]}` };
+  const a = parsePosStr(m[2]);
+  let b = m[3] ? parsePosStr(m[3]) : NaN;
+  if (isNaN(a)) return { err: '坐标格式错误' };
+  if (isNaN(b)) { b = a + 50; return { mode: 'region', chrom: r.name, start: a - 51, end: b }; }
+  if (b < a) return { err: '终点小于起点' };
+  return { mode: 'region', chrom: r.name, start: a - 1, end: b };
+}
+function zoom(f, centerFrac = 0.5) {
+  const v = S.view;
+  if (!v) return;
+  if (v.mode === 'genome') { if (f < 1) toast('在全基因组视图中单击染色体即可进入'); return; }
+  const w = v.end - v.start, c = v.start + w * centerFrac;
+  setView({ mode: 'region', chrom: v.chrom, start: c - (c - v.start) * f, end: c + (v.end - c) * f }, true, false);
+}
+function pan(frac) {
+  const v = S.view;
+  if (!v || v.mode === 'genome') return;
+  const d = (v.end - v.start) * frac;
+  setView({ ...v, start: v.start + d, end: v.end + d }, true, false);
+}
+
+// ------------------------------------------------------------ data
+function effectiveBin() {
+  const v = S.view;
+  if (!S.bin.auto) return Math.max(1, Math.round(S.bin.value));
+  const L = v.mode === 'genome' ? refs().reduce((a, r) => a + r.len, 0) : v.end - v.start;
+  return niceBin(L / Math.max(200, plotWidth()));
+}
+function plotWidth() { return Math.max(200, $('#plotWrap').clientWidth - M.left - M.right); }
+const requestDataSoon = debounce(() => requestData(), 220);
+async function requestData() {
+  ensureGenesSoon();
+  const files = visibleFiles();
+  if (!S.view || !files.length) { updateEmpty(); draw(); return; }
+  const seq = ++S.seq;
+  const bin = effectiveBin();
+  const v = S.view;
+  const body = { files: files.map(f => f.id), mode: v.mode, chrom: v.chrom || '', start: v.start || 0, end: v.end || 0, bin, px: Math.round(plotWidth()),
+    filter: { ...S.filter }, gc: S.disp.gc && !!S.ref, slot: 'main' };
+  const cmp = cmpActive();
+  if (cmp) { body.filterB = { ...S.cmp.filter }; body.thresholds = [S.cmp.T]; }
+  S.loading = true;
+  const t0 = performance.now();
+  const showProg = setTimeout(() => { if (seq === S.seq) $('#plotWrap').classList.add('loading'); }, 250);
+  setMsg('');
+  try {
+    const { job } = await api(cmp ? '/api/compare' : '/api/depth', body);
+    S.job = job;
+    const j = await waitJob(job, p => {
+      if (seq !== S.seq) return;
+      $('#progress').style.width = (p.progress * 100).toFixed(1) + '%';
+      setMsg(`${p.stage || '计算中'} ${Math.round(p.progress * 100)}% · ${p.elapsed.toFixed(1)} s`, true);
+    });
+    if (seq !== S.seq) return;
+    S.data = j.result; S.dataView = { ...v, bin }; S.dataElapsed = j.elapsed; S.roundTrip = (performance.now() - t0) / 1000;
+    if (S.data.compare) for (const t of S.data.tracks) t.name += t.kind === 'A' ? ' · A' : t.kind === 'B' ? ' · B' : ' · Δ A−B';
+    for (const t of S.data.tracks) if (t.error && !t.noChrom && t.kind !== 'B' && t.kind !== 'delta') toast(`${t.name}：${t.error}`, true);
+    const noId = S.data.tracks.reduce((a, t) => a + (t.kind === 'B' ? 0 : (t.stats && t.stats.noIdent) || 0), 0);
+    const q255 = S.data.tracks.reduce((a, t) => a + (t.kind === 'B' ? 0 : (t.stats && t.stats.mapq255) || 0), 0);
+    const notes = [];
+    const noQ = S.data.tracks.reduce((a, t) => a + (t.kind === 'B' ? 0 : (t.stats && t.stats.noQual) || 0), 0);
+    if (noId) notes.push(`${fmtInt(noId)} 条 reads 无法计算一致度（${S.filter.noIdentDrop ? '已去除' : '已保留'}）`);
+    if (noQ) notes.push(`${fmtInt(noQ)} 条 reads 没有碱基质量（${S.filter.noQualDrop ? '已去除' : '已保留，全部碱基计入'}）`);
+    if (q255) notes.push(`${fmtInt(q255)} 条 reads 的 MAPQ=255（比对质量不可用，${S.filter.mapq255Drop ? '已去除' : '已保留'}）`);
+    if (S.cmp.on && v.mode === 'genome') notes.push('规则对比只在染色体或区域视图中进行');
+    setMsg(notes.length ? '注意：' + notes.join('；') : '');
+    if (S.data.compare && S.cmpSel && !(S.cmpSel.chrom === v.chrom && S.cmpSel.start < v.end && S.cmpSel.end > v.start)) { S.cmpSel = null; S.evid = null; }
+  } catch (e) {
+    if (seq === S.seq && !(e instanceof Cancelled)) { setMsg(e.message, false, true); }
+  } finally {
+    clearTimeout(showProg);
+    if (seq === S.seq) {
+      S.loading = false; S.job = null;
+      $('#plotWrap').classList.remove('loading');
+      $('#progress').style.width = '0';
+      draw(); renderBottom(); updateStatus();
+      if (window.__binUI) window.__binUI();
+    }
+  }
+}
+async function cancelJob() {
+  if (S.job) { try { await api('/api/cancel', { id: S.job }); } catch (e) { /* ignore */ } }
+}
+function setMsg(t, cancellable, err) {
+  const m = $('#stMsg');
+  m.textContent = '';
+  if (!t) return;
+  const s = document.createElement('span'); s.textContent = t; if (err) s.className = 'err';
+  m.append(s);
+  if (cancellable) { const c = document.createElement('span'); c.className = 'lnk'; c.textContent = '取消'; c.style.marginLeft = '10px'; c.onclick = cancelJob; m.append(c); }
+}
+function updateStatus() {
+  const v = S.view, d = S.data;
+  $('#stThr').textContent = S.info ? `· ${S.info.threads} 线程` : '';
+  if (!v) { $('#stView').textContent = ''; $('#stBin').textContent = ''; $('#stTime').textContent = ''; return; }
+  const L = v.mode === 'genome' ? refs().reduce((a, r) => a + r.len, 0) : v.end - v.start;
+  $('#stView').textContent = (v.mode === 'genome' ? `全基因组 · ${refs().length} 条序列` : `${v.chrom}:${fmtInt(v.start + 1)}-${fmtInt(v.end)}`) + ` · ${fmtBp(L)}`;
+  if (d) {
+    const k = Math.max(...d.segs.map(s => s.k));
+    const n = d.segs.reduce((a, s) => a + s.n, 0);
+    $('#stBin').textContent = `bin ${d.bin === 1 ? '1 bp（逐位点）' : fmtBp(d.bin)}${S.bin.auto ? '（自动）' : ''} · ${fmtInt(n)} 个点` + (k > 1 ? ` · 每点合并 ${fmtInt(k)} 个 bin` : '');
+    $('#stTime').textContent = d.cached ? '结果来自缓存' : `计算 ${S.dataElapsed < 1 ? (S.dataElapsed * 1000).toFixed(0) + ' ms' : S.dataElapsed.toFixed(2) + ' s'}`;
+  }
+}
+// worker threads of the DepthTrace process (0 = all CPU cores); saved in S.disp.threads
+async function setThreads(n) {
+  try {
+    const r = await api('/api/threads', { threads: n });
+    S.info.threads = r.threads;
+    S.disp.threads = n === 0 || r.threads === r.cpus ? 0 : r.threads;
+    save(); updateStatus(); syncThrPop();
+    toast(`计算线程数：${r.threads}${r.threads === r.cpus ? '（全部 CPU 核）' : ''}`);
+  } catch (e) { toast('设置线程数失败：' + e.message, true); syncThrPop(); }
+}
+function syncThrPop() {
+  if (!S.info) return;
+  $('#thrIn').value = S.info.threads;
+  $('#thrCpu').textContent = `/ 本机 ${S.info.cpus} 核`;
+  $('#thrNote').textContent = '线程越多算得越快；在多人共用的服务器上可以调小，CPU 占用不会超过这个数。设置保存在本机浏览器里，下次打开自动使用' +
+    (S.info.threadsFixed ? '（这次启动时用 -t 指定了线程数，所以打开页面时没有自动改用保存的设置）。' : '。');
+}
+
+// ------------------------------------------------------------ plot geometry
+const M = { left: 62, right: 18, top: 6, bottom: 30, head: 22, gap: 10 };
+function buildXmap(view, X0, X1) {
+  if (!view) return { segs: [] };
+  if (view.mode === 'genome') {
+    const rs = refs().filter(r => r.len > 0);
+    const total = rs.reduce((a, r) => a + r.len, 0) || 1;
+    const gap = rs.length <= 120 ? 2 : 0;
+    const avail = X1 - X0 - gap * Math.max(0, rs.length - 1);
+    let x = X0;
+    const segs = rs.map((r, i) => { const w = avail * r.len / total; const s = { chrom: r.name, start: 0, end: r.len, px0: x, px1: x + w, i }; x += w + gap; return s; });
+    return { segs, genome: true };
+  }
+  return { segs: [{ chrom: view.chrom, start: view.start, end: view.end, px0: X0, px1: X1, i: 0 }] };
+}
+const g2px = (s, g) => s.px0 + (g - s.start) / (s.end - s.start) * (s.px1 - s.px0);
+const px2g = (s, px) => s.start + (px - s.px0) / (s.px1 - s.px0) * (s.end - s.start);
+function segAt(xm, px) {
+  const ss = xm.segs;
+  let lo = 0, hi = ss.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ss[mid].px0 <= px) lo = mid; else hi = mid - 1; }
+  const s = ss[lo];
+  return s && px >= s.px0 - 1 && px <= s.px1 + 1 ? s : null;
+}
+function unitRange(ds, i) { const a = (ds.firstUnit + i) * ds.unit; return [Math.max(a, ds.start), Math.min(a + ds.unit, ds.end)]; }
+
+const ROWH = 26, MAXROWS = 10;
+function panelsLayout(W, Hwrap, ntracks, withGC, annot) {
+  const n = S.disp.layout === 'overlay' ? Math.min(1, ntracks) : ntracks;
+  const gch = withGC ? 64 : 0;
+  const ah = annot ? Math.max(1, annot.shown) * ROWH + 4 : 0;
+  const avail = Hwrap - M.top - M.bottom - (withGC ? gch + M.head + M.gap : 0) - (annot ? ah + M.head + M.gap : 0);
+  let h = S.disp.trackH || Math.floor((avail - n * (M.head + M.gap)) / Math.max(1, n));
+  h = clamp(h, 70, S.disp.trackH ? 400 : 300);
+  if (S.disp.style === 'heat' && S.disp.layout !== 'overlay') h = S.disp.trackH ? clamp(S.disp.trackH, 12, 400) : 30;
+  const panels = [];
+  let y = M.top;
+  for (let i = 0; i < n; i++) { panels.push({ y0: y + M.head, h, head: y }); y += M.head + h + M.gap; }
+  let gcPanel = null;
+  if (withGC) { gcPanel = { y0: y + M.head, h: gch, head: y }; y += M.head + gch + M.gap; }
+  let annotPanel = null;
+  if (annot) { annotPanel = { y0: y + M.head, h: ah, head: y }; y += M.head + ah + M.gap; }
+  return { panels, gcPanel, annotPanel, annot, H: y - M.gap + M.bottom };
+}
+
+// ------------------------------------------------------------ genes
+let measureCtx = null;
+function textW(t) {
+  if (!measureCtx) { measureCtx = document.createElement('canvas').getContext('2d'); measureCtx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif'; }
+  return measureCtx.measureText(t).width;
+}
+function annotPack(W) {
+  const v = S.view, gs = S.genes;
+  if (!S.annot || !v || v.mode !== 'region' || !gs || gs.chrom !== v.chrom) return S.annot && v && v.mode === 'region' ? { items: [], nrows: 0, shown: 1, hidden: 0 } : null;
+  const xs = { start: v.start, end: v.end, px0: M.left, px1: W - M.right };
+  const list = gs.genes.filter(g => g.e > v.start && g.s < v.end);
+  const withLabels = list.length <= 200;
+  const items = list.map(g => {
+    const x0 = g2px(xs, Math.max(g.s, xs.start)), x1 = g2px(xs, Math.min(g.e, xs.end));
+    const lw = textW(g.name);
+    const cx = (x0 + x1) / 2;
+    return { g, x0, x1, lx0: withLabels ? Math.min(x0, cx - lw / 2) : x0, lx1: withLabels ? Math.max(x1, cx + lw / 2) : x1 };
+  }).sort((a, b) => a.lx0 - b.lx0);
+  const rowEnd = [];
+  for (const it of items) {
+    let r = rowEnd.findIndex(e => e + 8 <= it.lx0);
+    if (r < 0) { r = rowEnd.length; rowEnd.push(0); }
+    rowEnd[r] = it.lx1; it.row = r;
+  }
+  const shown = Math.min(rowEnd.length, MAXROWS);
+  return { items, nrows: rowEnd.length, shown: Math.max(1, shown), hidden: items.filter(it => it.row >= MAXROWS).length, xs };
+}
+function geneLabel(g) { return g.name && g.name !== g.id ? `${g.name}（${g.id}）` : g.id; }
+async function ensureGenes(force) {
+  const v = S.view;
+  if (!S.annot || !v || v.mode !== 'region') return;
+  const g = S.genes;
+  if (!force && g && g.chrom === v.chrom && g.start <= v.start && g.end >= v.end && !g.truncated) return;
+  const w = v.end - v.start, st = Math.max(0, Math.round(v.start - w / 2)), en = Math.round(v.end + w / 2);
+  const key = `${v.chrom}:${st}-${en}`;
+  if (S.genesPending === key) return;
+  S.genesPending = key;
+  try {
+    const r = await api(`/api/genes?chrom=${encodeURIComponent(v.chrom)}&start=${st}&end=${en}`);
+    if (S.genesPending !== key) return;
+    S.genes = r;
+    draw();
+  } catch (e) { toast('读取基因失败：' + e.message, true); }
+  finally { if (S.genesPending === key) S.genesPending = null; }
+}
+const ensureGenesSoon = debounce(() => ensureGenes(), 150);
+function gotoGene(g) {
+  const r = refByName(g.chrom);
+  if (!r) { toast(`BAM 中没有 ${g.chrom}（${g.name}）`, true); return; }
+  const pad = Math.max(150, (g.e - g.s) * 0.08);
+  S.hlGene = g.id;
+  setView({ mode: 'region', chrom: r.name, start: g.s - pad, end: g.e + pad });
+}
+
+// robust/upper y limit for a set of tracks
+function yLimit(tracks, xm) {
+  const mode = S.disp.ymode;
+  if (mode === 'fixed') return Math.max(1e-6, +S.disp.yfixed || 1);
+  const vals = [];
+  let mx = 0;
+  for (const t of tracks) {
+    t.segs.forEach((ts, k) => {
+      const ds = S.data.segs[k];
+      if (!xm.segs.some(s => s.chrom === ds.chrom)) return;
+      const hi = S.disp.env === 'base' ? ts.maxD : (S.disp.env === 'bin' && ts.maxM ? ts.maxM : null);
+      for (let i = 0; i < ts.mean.length; i++) {
+        vals.push(ts.mean[i]);
+        mx = Math.max(mx, hi ? hi[i] : ts.mean[i]);
+      }
+    });
+  }
+  if (!vals.length) return 1;
+  if (mode === 'max') return mx > 0 ? mx : 1; // all-zero region: readable 0–1 axis
+  vals.sort((a, b) => a - b);
+  const p = vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.995))];
+  const top = vals[vals.length - 1];
+  const robust = top <= p * 1.25 ? top * 1.04 : p * 1.25;
+  return robust > 0 ? robust : 1;
+}
+function yTicks(ymax) {
+  if (S.disp.yscale === 'log') {
+    const t = [0];
+    for (let v = 1; v <= ymax * 1.0001; v *= 10) t.push(v);
+    return { ticks: t, top: ymax };
+  }
+  const raw = ymax / 4, p10 = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p10;
+  const step = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p10;
+  const top = Math.ceil(ymax / step - 1e-9) * step;
+  const ticks = [];
+  for (let v = 0; v <= top + step * 1e-6; v += step) ticks.push(+v.toPrecision(12));
+  return { ticks, top };
+}
+
+// The Δ panel of the policy comparison: above zero the depth counted only
+// under A, below zero the depth counted only under B, the line is A − B.
+function drawDeltaPanel(ctx, P, t, xm, d, X0, X1, col) {
+  let mx = 0;
+  t.segs.forEach((ts, k) => {
+    const ds = d.segs[k];
+    if (!xm.segs.some(s => s.chrom === ds.chrom)) return;
+    for (let i = 0; i < ts.mean.length; i++) mx = Math.max(mx, ts.aOnly ? ts.aOnly[i] : 0, ts.bOnly ? ts.bOnly[i] : 0, Math.abs(ts.mean[i]));
+  });
+  const { ticks, top } = yTicks(mx > 0 ? mx * 1.04 : 1);
+  const mid = P.y0 + P.h / 2;
+  const Y = v => mid - clamp(v / top, -1, 1) * (P.h / 2);
+  ctx.lineWidth = 1; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  for (const tv of ticks.filter(v => v > 0).concat([0])) {
+    for (const sg of tv ? [1, -1] : [1]) {
+      const y = Math.round(Y(sg * tv)) + 0.5;
+      ctx.strokeStyle = tv === 0 ? TH.axis : TH.grid;
+      ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X1, y); ctx.stroke();
+      ctx.fillStyle = TH.ink2; ctx.fillText((sg < 0 && tv ? '−' : '') + fmtCompact(tv), X0 - 8, y);
+    }
+  }
+  const hy = P.head + M.head / 2 + 1;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = col; ctx.fillRect(X0, hy - 5, 10, 5);
+  ctx.fillStyle = TH.ink2; ctx.fillRect(X0, hy, 10, 5);
+  ctx.fillStyle = TH.ink; ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText(t.name, X0 + 16, hy);
+  let hx = X0 + 16 + ctx.measureText(t.name).width + 8;
+  ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = TH.ink2;
+  const sm = (d.compare || []).find(c => c.id === t.id);
+  const L = sm && sm.length || 1;
+  const txt = t.error ? '（' + t.error + '）' : sm ? `净差 ${fmtDepth((sm.sumA - sm.sumB) / L)}× · 只在 A ${fmtDepth(sm.aOnly / L)}× · 只在 B ${fmtDepth(sm.bOnly / L)}×` +
+    (sm.cnt ? ` · 计数方式 ${fmtDepth(sm.cnt / L)}×` : '') + (sm.lost ? ` · 阈值 ${sm.thresholds[0]}× 下穿 ${fmtBp(sm.lost[0])}、上穿 ${fmtBp(sm.gained[0])}` : '') : '';
+  ctx.fillText(txt, hx, hy);
+  ctx.save(); ctx.beginPath(); ctx.rect(X0, P.y0 - 1, X1 - X0, P.h + 1); ctx.clip();
+  t.segs.forEach((ts, k) => {
+    const ds = d.segs[k];
+    const xs = xm.segs.find(s => s.chrom === ds.chrom);
+    if (!xs || !ds.n) return;
+    const i0 = clamp(Math.floor(xs.start / ds.unit) - ds.firstUnit, 0, ds.n - 1);
+    const i1 = clamp(Math.floor((xs.end - 1) / ds.unit) - ds.firstUnit, 0, ds.n - 1);
+    const bars = (arr, sign, color) => {
+      if (!arr) return;
+      ctx.fillStyle = color;
+      for (let i = i0; i <= i1; i++) {
+        if (!(arr[i] > 0)) continue;
+        const [a, b] = unitRange(ds, i);
+        const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end));
+        const y = Y(sign * arr[i]);
+        ctx.fillRect(xa, Math.min(y, mid), Math.max(xb - xa, 0.75), Math.abs(y - mid));
+      }
+    };
+    bars(ts.aOnly, 1, hexA(col, 0.55));
+    bars(ts.bOnly, -1, hexA(TH.ink2, 0.45));
+    ctx.beginPath();
+    for (let i = i0; i <= i1; i++) {
+      const [a, b] = unitRange(ds, i);
+      const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end)), y = Y(ts.mean[i]);
+      if (i === i0) ctx.moveTo(xa, y); else ctx.lineTo(xa, y);
+      ctx.lineTo(xb, y);
+    }
+    ctx.strokeStyle = TH.ink; ctx.lineWidth = 1.25; ctx.stroke();
+  });
+  // selected range
+  if (S.cmpSel && S.cmpSel.chrom) {
+    const xs = xm.segs.find(s => s.chrom === S.cmpSel.chrom);
+    if (xs && S.cmpSel.end > xs.start && S.cmpSel.start < xs.end) {
+      const xa = g2px(xs, Math.max(S.cmpSel.start, xs.start)), xb = g2px(xs, Math.min(S.cmpSel.end, xs.end));
+      ctx.strokeStyle = TH.accent; ctx.lineWidth = 1.5; ctx.strokeRect(xa, P.y0, Math.max(xb - xa, 2), P.h);
+    }
+  }
+  ctx.restore();
+  return { P, Y, top, grp: [t], heat: false, delta: true };
+}
+
+// ------------------------------------------------------------ drawing (canvas or SVG recorder)
+function drawPlot(ctx, W, H, opts) {
+  const d = S.data, view = S.view;
+  ctx.fillStyle = TH.surface; ctx.fillRect(0, 0, W, H);
+  if (!view || !d) return null;
+  const X0 = M.left, X1 = W - M.right;
+  const xm = buildXmap(view, X0, X1);
+  const tracks = d.tracks.filter(t => S.files.some(f => f.id === t.id && f.visible));
+  const fileOf = t => S.files.find(f => f.id === t.id);
+  const withGC = !!(d.gc && S.disp.gc);
+  const L = opts.layout;
+  const overlay = S.disp.layout === 'overlay';
+  ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  const cmpMode = !!d.compare;
+  const tColor = t => t.kind === 'B' ? TH.ink2 : colorOf(fileOf(t));
+  const heatMode = S.disp.style === 'heat' && !overlay && !cmpMode;
+  const shared = S.disp.ymode === 'shared' || overlay || heatMode ? yLimit(tracks, xm) : null;
+  const visibleSegs = d.segs.map((ds, k) => xm.segs.find(s => s.chrom === ds.chrom) ? k : -1).filter(k => k >= 0);
+  const pxPerUnit = (() => { const ds = d.segs[visibleSegs[0]], xs = ds && xm.segs.find(s => s.chrom === ds.chrom); return xs ? (xs.px1 - xs.px0) / ((xs.end - xs.start) / ds.unit) : 0; })();
+  let style = S.disp.style;
+  if (style === 'auto') style = pxPerUnit >= 5 ? 'bar' : 'area';
+  if ((overlay || cmpMode) && (style === 'bar' || style === 'heat')) style = 'step';
+  const heat = style === 'heat';
+  const lineW = S.disp.lineW > 0 ? S.disp.lineW : (pxPerUnit < 1.5 && !overlay ? 1.25 : 2);
+  const ptR = S.disp.ptR > 0 ? S.disp.ptR : clamp(pxPerUnit * 0.35, 1.8, 4.5);
+  const smoothK = S.disp.smooth > 1 ? +S.disp.smooth : 0;
+  const nPts = (() => { const ds = d.segs[visibleSegs[0]]; return ds ? ds.n : 0; })();
+  const markAlpha = S.disp.opacity > 0 ? S.disp.opacity : (style === 'point' ? (nPts > 3000 ? 0.45 : 0.75) : 1) * (smoothK ? 0.5 : 1);
+  const groups = cmpMode ? S.files.filter(f => f.visible).flatMap(f => {
+    const ab = tracks.filter(t => t.id === f.id && t.kind !== 'delta'), dl = tracks.filter(t => t.id === f.id && t.kind === 'delta');
+    return ab.length ? [ab, dl] : [];
+  }).filter(g => g.length) : overlay ? [tracks] : tracks.map(t => [t]);
+  const geo = [];
+  groups.forEach((grp, gi) => {
+    const P = L.panels[gi];
+    if (!P) return;
+    if (grp[0].kind === 'delta') { geo.push(drawDeltaPanel(ctx, P, grp[0], xm, d, X0, X1, colorOf(fileOf(grp[0])))); return; }
+    const ymaxRaw = shared != null ? shared : yLimit(grp, xm);
+    const { ticks, top } = yTicks(ymaxRaw);
+    const log = S.disp.yscale === 'log';
+    const Y = v => { const f = log ? Math.log10(1 + Math.max(0, v)) / Math.log10(1 + top) : v / top; return P.y0 + P.h - clamp(f, 0, 1) * P.h; };
+    const base = P.y0 + P.h;
+    geo.push({ P, Y, top, grp, heat });
+    // genome bands
+    if (xm.genome) { ctx.fillStyle = TH.band; xm.segs.forEach((s, i) => { if (i % 2) ctx.fillRect(s.px0, P.y0, s.px1 - s.px0, P.h); }); }
+    // grid + y ticks
+    ctx.lineWidth = 1; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (const tv of heat ? [] : ticks) {
+      const y = Math.round(Y(tv)) + 0.5;
+      ctx.strokeStyle = tv === 0 ? TH.axis : TH.grid;
+      ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X1, y); ctx.stroke();
+      ctx.fillStyle = TH.ink2; ctx.fillText(fmtCompact(tv), X0 - 8, y);
+    }
+    // header: line-key + name + summary (text in text inks)
+    let hx = X0;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const hy = P.head + M.head / 2 + 1;
+    for (const t of grp) {
+      const col = tColor(t);
+      if (heat) { /* sequential colour: no per-sample key */ }
+      else if (style === 'point') { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hx + 6, hy, 3.5, 0, Math.PI * 2); ctx.fill(); }
+      else if (style === 'bar') { ctx.fillStyle = col; ctx.beginPath(); roundRectPath(ctx, hx + 1, hy - 5, 10, 10, 2); ctx.fill(); }
+      else {
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + 12, hy); ctx.stroke(); ctx.lineCap = 'butt';
+        if (style === 'pointline') { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hx + 6, hy, 3, 0, Math.PI * 2); ctx.fill(); }
+      }
+      hx += heat ? 0 : 18;
+      ctx.fillStyle = TH.ink; ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(t.name, hx, hy); hx += ctx.measureText(t.name).width + 8;
+      ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = TH.ink2;
+      const st = t.stats || {};
+      const sum = t.error ? '（' + t.error + '）' : `均值 ${fmtDepth(st.mean)}× · 中位数 ${fmtDepth(st.median)}× · 覆盖度 ${st.coverage != null ? st.coverage.toFixed(2) : '—'}%`;
+      ctx.fillText(sum, hx, hy); hx += ctx.measureText(sum).width + 22;
+    }
+    if (heat && gi === 0) {
+      // colour scale legend (shared by all samples): 0 -> top
+      const lw = 110, lx = X1 - lw - ctx.measureText(fmtCompact(top) + '×').width - 6;
+      ctx.textAlign = 'right'; ctx.fillStyle = TH.ink2; ctx.fillText('0', lx - 4, hy);
+      for (let q = 0; q < 44; q++) { ctx.fillStyle = heatColor(q / 43); ctx.fillRect(lx + q * lw / 44, hy - 4, lw / 44 + 0.5, 8); }
+      ctx.textAlign = 'left'; ctx.fillStyle = TH.ink2; ctx.fillText(fmtCompact(top) + '×' + (S.disp.yscale === 'log' ? '（对数）' : ''), lx + lw + 4, hy);
+    } else if (!heat && !overlay && S.disp.yscale !== 'log') {
+      const anyClip = grp.some(t => t.segs.some(ts => ts.mean.some(v => v > top)));
+      if (anyClip) { ctx.textAlign = 'right'; ctx.fillStyle = TH.ink2; ctx.fillText(`Y 上限 ${fmtCompact(top)}（部分高峰超出，悬停可查看）`, X1, hy); }
+    }
+    // data
+    ctx.save(); ctx.beginPath(); ctx.rect(X0, P.y0 - 1, X1 - X0, P.h + 1); ctx.clip();
+    for (const t of grp) {
+      const col = tColor(t);
+      t.segs.forEach((ts, k) => {
+        const ds = d.segs[k];
+        const xs = xm.segs.find(s => s.chrom === ds.chrom);
+        if (!xs || !ds.n) return;
+        const i0 = clamp(Math.floor(xs.start / ds.unit) - ds.firstUnit, 0, ds.n - 1);
+        const i1 = clamp(Math.floor((xs.end - 1) / ds.unit) - ds.firstUnit, 0, ds.n - 1);
+        const env = S.disp.env === 'base' ? [ts.minD, ts.maxD] : S.disp.env === 'bin' && ts.minM ? [ts.minM, ts.maxM] : null;
+        const stepPath = (arr, move, rev) => {
+          if (!rev) {
+            for (let i = i0; i <= i1; i++) {
+              const [a, b] = unitRange(ds, i);
+              const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end)), y = Y(arr[i]);
+              if (i === i0 && move) ctx.moveTo(xa, y); else ctx.lineTo(xa, y);
+              ctx.lineTo(xb, y);
+            }
+          } else {
+            for (let i = i1; i >= i0; i--) {
+              const [a, b] = unitRange(ds, i);
+              const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end)), y = Y(arr[i]);
+              ctx.lineTo(xb, y); ctx.lineTo(xa, y);
+            }
+          }
+        };
+        const cx = i => { const [a, b] = unitRange(ds, i); return (g2px(xs, Math.max(a, xs.start)) + g2px(xs, Math.min(b, xs.end))) / 2; };
+        const polyline = arr => { for (let i = i0; i <= i1; i++) { const x = cx(i), y = Y(arr[i]); if (i === i0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } };
+        const strokeIt = (w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; };
+        if (heat) {
+          // one colour per point; merge runs with the same colour
+          const fv = v => S.disp.yscale === 'log' ? Math.log10(1 + Math.max(0, v)) / Math.log10(1 + top) : v / top;
+          let runStart = null, runCol = null, runEnd = 0;
+          const flush = () => { if (runStart != null) { ctx.fillStyle = runCol; ctx.fillRect(runStart, P.y0, Math.max(runEnd - runStart, 0.75), P.h); } };
+          for (let i = i0; i <= i1; i++) {
+            const [a, b] = unitRange(ds, i);
+            const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end));
+            const c = heatColor(Math.round(clamp(fv(ts.mean[i]), 0, 1) * 96) / 96);
+            if (c === runCol && Math.abs(xa - runEnd) < 0.01) { runEnd = xb; continue; }
+            flush(); runStart = xa; runEnd = xb; runCol = c;
+          }
+          flush();
+          return;
+        }
+        if (env && style !== 'bar') {
+          ctx.beginPath(); stepPath(env[1], true, false); stepPath(env[0], false, true); ctx.closePath();
+          ctx.fillStyle = hexA(col, overlay ? 0.10 : 0.18); ctx.fill();
+        }
+        ctx.globalAlpha = markAlpha;
+        if (style === 'bar') {
+          ctx.fillStyle = col;
+          for (let i = i0; i <= i1; i++) {
+            const [a, b] = unitRange(ds, i);
+            const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end));
+            const w = xb - xa, gap = w >= 10 ? 2 : w >= 4 ? 1 : 0;
+            const y = Y(ts.mean[i]), hgt = base - y;
+            if (hgt <= 0.2) continue;
+            const r = Math.min(4, (w - gap) / 2, hgt);
+            ctx.beginPath(); roundTop(ctx, xa + gap / 2, y, w - gap, hgt, r); ctx.fill();
+            if (env && env[1][i] > ts.mean[i] && w >= 3) {
+              ctx.fillStyle = hexA(col, 0.22);
+              const yh = Y(env[1][i]); ctx.fillRect(xa + gap / 2 + (w - gap) / 2 - 0.5, yh, 1, y - yh);
+              ctx.fillStyle = col;
+            }
+          }
+        } else if (style === 'area' || style === 'step') {
+          if (style === 'area' && t.kind !== 'B') {
+            const [a0] = unitRange(ds, i0), [, b1] = unitRange(ds, i1);
+            ctx.beginPath(); ctx.moveTo(g2px(xs, Math.max(a0, xs.start)), base); stepPath(ts.mean, false, false);
+            ctx.lineTo(g2px(xs, Math.min(b1, xs.end)), base); ctx.closePath();
+            ctx.fillStyle = hexA(col, overlay ? 0.06 : 0.12); ctx.fill();
+          }
+          ctx.beginPath(); stepPath(ts.mean, true, false); strokeIt(lineW);
+        } else {
+          if (style === 'line') { ctx.beginPath(); polyline(ts.mean); strokeIt(lineW); }
+          if (style === 'pointline') {
+            ctx.globalAlpha = markAlpha * 0.55; ctx.beginPath(); polyline(ts.mean); strokeIt(Math.max(0.75, lineW * 0.5)); ctx.globalAlpha = markAlpha;
+          }
+          if (style === 'point' || style === 'pointline') {
+            const big = style === 'pointline' && ptR >= 3.5 && i1 - i0 < 400;
+            if (big) { // markers with a surface ring so they read over the line
+              ctx.fillStyle = TH.surface; ctx.beginPath();
+              for (let i = i0; i <= i1; i++) { const x = cx(i), y = Y(ts.mean[i]); ctx.moveTo(x + ptR + 1.5, y); ctx.arc(x, y, ptR + 1.5, 0, Math.PI * 2); }
+              ctx.fill();
+            }
+            ctx.fillStyle = col; ctx.beginPath();
+            for (let i = i0; i <= i1; i++) { const x = cx(i), y = Y(ts.mean[i]); ctx.moveTo(x + ptR, y); ctx.arc(x, y, ptR, 0, Math.PI * 2); }
+            ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+        if (smoothK) {
+          const sm = smoothArr(ts.mean, smoothK);
+          ctx.beginPath(); polyline(sm);
+          if (!overlay) { ctx.strokeStyle = TH.surface; ctx.lineWidth = Math.max(2, lineW) + 2.5; ctx.lineJoin = 'round'; ctx.stroke(); }
+          strokeIt(Math.max(2, lineW));
+        }
+      });
+      if (S.disp.meanLine && t.stats && t.stats.mean > 0 && !overlay && !heat) {
+        const y = Math.round(Y(t.stats.mean)) + 0.5;
+        ctx.strokeStyle = hexA(col, 0.75); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X1, y); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    if (S.disp.meanLine && !overlay && !heat) {
+      for (const t of grp) {
+        if (!(t.stats && t.stats.mean > 0)) continue;
+        const y = Y(t.stats.mean);
+        if (y < P.y0 + 6) continue;
+        const label = `均值 ${fmtDepth(t.stats.mean)}×`;
+        ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+        const w = ctx.measureText(label).width + 8;
+        ctx.fillStyle = hexA(TH.surface, 0.85); ctx.fillRect(X1 - w - 2, y - 15, w, 13);
+        ctx.fillStyle = TH.ink2; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic'; ctx.fillText(label, X1 - 6, y - 4);
+      }
+    }
+  });
+  // GC panel
+  if (withGC && L.gcPanel) {
+    const P = L.gcPanel;
+    const Y = v => P.y0 + P.h - clamp(v / 100, 0, 1) * P.h;
+    ctx.fillStyle = TH.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('GC 含量 (%)', X0, P.head + M.head / 2 + 1);
+    ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'right';
+    for (const tv of [0, 50, 100]) {
+      const y = Math.round(Y(tv)) + 0.5;
+      ctx.strokeStyle = tv === 0 ? TH.axis : TH.grid; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X1, y); ctx.stroke();
+      ctx.fillStyle = TH.ink2; ctx.fillText(String(tv), X0 - 8, y);
+    }
+    ctx.save(); ctx.beginPath(); ctx.rect(X0, P.y0, X1 - X0, P.h); ctx.clip();
+    ctx.strokeStyle = TH.gc; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+    d.segs.forEach((ds, k) => {
+      const xs = xm.segs.find(s => s.chrom === ds.chrom);
+      const arr = d.gc[k];
+      if (!xs || !arr) return;
+      const i0 = clamp(Math.floor(xs.start / ds.unit) - ds.firstUnit, 0, ds.n - 1), i1 = clamp(Math.floor((xs.end - 1) / ds.unit) - ds.firstUnit, 0, ds.n - 1);
+      ctx.beginPath(); let pen = false;
+      for (let i = i0; i <= i1; i++) {
+        if (arr[i] < 0) { pen = false; continue; }
+        const [a, b] = unitRange(ds, i);
+        const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end)), y = Y(arr[i]);
+        if (!pen) { ctx.moveTo(xa, y); pen = true; } else ctx.lineTo(xa, y);
+        ctx.lineTo(xb, y);
+      }
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+  // gene annotation track
+  if (L.annotPanel && L.annot) {
+    const P = L.annotPanel, A = L.annot;
+    const hy = P.head + M.head / 2 + 1;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = TH.ink;
+    ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText('基因', X0, hy);
+    ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = TH.ink2;
+    const nm = S.annot.path.split(/[\\/]/).pop();
+    let note = `${nm} · 本区域 ${fmtInt(A.items.length)} 个`;
+    if (S.genes && S.genes.truncated) note += '（区域太大，只显示最长的 3000 个，放大可看全部）';
+    if (A.hidden) note += ` · 另有 ${A.hidden} 个因重叠未显示`;
+    if (!A.items.length) note = S.genes ? `${nm} · 本区域没有基因` : `${nm} · 读取中…`;
+    ctx.fillText(note, X0 + 34, hy);
+    ctx.save(); ctx.beginPath(); ctx.rect(X0, P.y0 - 2, X1 - X0, P.h + 4); ctx.clip();
+    const xs = A.xs;
+    const px = gx => g2px(xs, clamp(gx, xs.start, xs.end));
+    for (const it of A.items) {
+      if (it.row >= MAXROWS) continue;
+      const g = it.g, yc = Math.round(P.y0 + it.row * ROWH + 8) + 0.5;
+      const hl = S.hlGene === g.id || (H.gene && H.gene.g.id === g.id);
+      const ink = hl ? TH.accent : TH.ink, ink2 = hl ? TH.accent : TH.ink2;
+      ctx.strokeStyle = ink2; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(it.x0, yc); ctx.lineTo(Math.max(it.x1, it.x0 + 1), yc); ctx.stroke();
+      if (g.ex || g.cds) {
+        ctx.fillStyle = ink2;
+        for (const [a, b] of g.ex || []) { if (b > xs.start && a < xs.end) { const x = px(a); ctx.fillRect(x, yc - 3.5, Math.max(1, px(b) - x), 7); } }
+        ctx.fillStyle = ink;
+        for (const [a, b] of g.cds || []) { if (b > xs.start && a < xs.end) { const x = px(a); ctx.fillRect(x, yc - 5.5, Math.max(1, px(b) - x), 11); } }
+        if (!(g.ex && g.ex.length) && !(g.cds && g.cds.length)) { ctx.fillStyle = ink2; ctx.fillRect(it.x0, yc - 3, Math.max(1, it.x1 - it.x0), 6); }
+      } else { ctx.fillStyle = ink2; ctx.fillRect(it.x0, yc - 3, Math.max(1, it.x1 - it.x0), 6); }
+      // strand chevrons along the intron line
+      if ((g.st === '+' || g.st === '-') && it.x1 - it.x0 > 28) {
+        ctx.strokeStyle = ink2; ctx.lineWidth = 1; ctx.beginPath();
+        const d = g.st === '+' ? 1 : -1;
+        for (let x = it.x0 + 14; x < it.x1 - 8; x += 26) { ctx.moveTo(x - 2 * d, yc - 3); ctx.lineTo(x + d, yc); ctx.lineTo(x - 2 * d, yc + 3); }
+        ctx.stroke();
+      }
+      const lw = textW(g.name);
+      if (it.lx1 - it.lx0 >= lw - 0.5) {
+        ctx.fillStyle = hl ? TH.accent : TH.ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText(g.name, clamp((it.x0 + it.x1) / 2, X0 + lw / 2, X1 - lw / 2), yc + 7);
+      }
+    }
+    ctx.restore();
+  }
+  // x axis
+  const yAxis = L.H - M.bottom + 4;
+  ctx.strokeStyle = TH.axis; ctx.lineWidth = 1;
+  ctx.fillStyle = TH.ink2; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+  ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  if (xm.genome) {
+    let lastX = -1e9;
+    for (const s of xm.segs) {
+      const cx = (s.px0 + s.px1) / 2, w = ctx.measureText(s.chrom).width;
+      if (s.px1 - s.px0 < 6 || cx - w / 2 < lastX + 6) continue;
+      ctx.fillText(s.chrom.replace(/^chr/, ''), cx, yAxis + 2); lastX = cx + w / 2;
+    }
+  } else {
+    const xs = xm.segs[0];
+    const span = xs.end - xs.start;
+    const step = niceStep(span / Math.max(2, (X1 - X0) / 120));
+    const first = Math.ceil((xs.start) / step) * step;
+    for (let g = first; g <= xs.end; g += step) {
+      const x = Math.round(g2px(xs, g)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(x, yAxis - 4); ctx.lineTo(x, yAxis); ctx.stroke();
+      const lab = fmtPos(g, step), lw = ctx.measureText(lab).width;
+      ctx.fillText(lab, clamp(x, lw / 2 + 2, W - lw / 2 - 2), yAxis + 2);
+    }
+    ctx.beginPath(); ctx.moveTo(X0, yAxis - 4.5); ctx.lineTo(X1, yAxis - 4.5); ctx.stroke();
+  }
+  if (opts.title) {
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = TH.ink2;
+    ctx.fillText(opts.title, X0, L.H - 4);
+  }
+  return { xm, geo, X0, X1, style };
+}
+function roundTop(ctx, x, y, w, h, r) {
+  if (r <= 0.5) { ctx.rect(x, y, w, h); return; }
+  ctx.moveTo(x, y + h); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h); ctx.closePath();
+}
+function fmtPos(g, step) {
+  if (step >= 1e5 && g >= 1e6 && g % 1e6 === 0) return fmtInt(g / 1e6) + ' Mb';
+  if (step >= 1e6) return +(g / 1e6).toFixed(Math.max(0, -Math.floor(Math.log10(step / 1e6) + 1e-9))) + ' Mb';
+  if (step >= 1e3 && g >= 1e4) return +(g / 1e3).toFixed(Math.max(0, -Math.floor(Math.log10(step / 1e3) + 1e-9))) + ' kb';
+  return fmtInt(g);
+}
+
+// canvas helpers
+function sizeCanvas(cv, w, h) {
+  const r = window.devicePixelRatio || 1;
+  const W = Math.round(w * r), H = Math.round(h * r);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  const c = cv.getContext('2d'); c.setTransform(r, 0, 0, r, 0, 0);
+  return c;
+}
+let G = null; // last geometry for hit-testing
+// read-only hook for automated UI tests: screen position of a drawn gene
+window.__geneHit = () => {
+  const A = G && G.L && G.L.annot, P = G && G.L && G.L.annotPanel;
+  const it = A && A.items.find(q => q.row === 0 && q.x1 - q.x0 > 12);
+  return it ? { x: (it.x0 + it.x1) / 2, y: P.y0 + 8, name: it.g.name } : null;
+};
+function currentLayout() {
+  const wrap = $('#plotWrap');
+  const d = S.data;
+  const nt = d ? d.tracks.filter(t => t.kind !== 'B' && S.files.some(f => f.id === t.id && f.visible)).length : 0;
+  return panelsLayout(wrap.clientWidth, wrap.clientHeight, Math.max(1, nt), !!(d && d.gc && S.disp.gc), annotPack(wrap.clientWidth));
+}
+function draw() {
+  const wrap = $('#plotWrap');
+  const W = wrap.clientWidth;
+  const L = currentLayout();
+  const H = Math.max(wrap.clientHeight - 2, L.H);
+  const c = sizeCanvas($('#plot'), W, H);
+  sizeCanvas($('#overlay'), W, H);
+  G = drawPlot(c, W, H, { layout: L });
+  if (G) { G.L = L; G.W = W; G.H = H; }
+  drawOverlay();
+}
+
+// ------------------------------------------------------------ overlay: hover, selection
+const H = { x: null, y: null, sel: null, panStart: null };
+function drawOverlay() {
+  const cv = $('#overlay');
+  const W = cv.clientWidth, Hh = cv.clientHeight;
+  const ctx = sizeCanvas(cv, W, Hh);
+  ctx.clearRect(0, 0, W, Hh);
+  const tip = $('#tip');
+  if (!G || !S.data) { tip.style.display = 'none'; return; }
+  const { X0, X1, xm } = G;
+  if (H.sel) {
+    const a = Math.min(H.sel.a, H.sel.b), b = Math.max(H.sel.a, H.sel.b);
+    ctx.fillStyle = hexA(TH.accent, 0.12); ctx.fillRect(a, M.top, b - a, G.L.H - M.top - M.bottom);
+    ctx.strokeStyle = TH.accent; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(a + .5, M.top); ctx.lineTo(a + .5, G.L.H - M.bottom); ctx.moveTo(b - .5, M.top); ctx.lineTo(b - .5, G.L.H - M.bottom); ctx.stroke();
+    const sa = segAt(xm, a), sb = segAt(xm, b);
+    if (sa && sb && sa === sb) {
+      const ga = px2g(sa, a), gb = px2g(sa, b);
+      ctx.fillStyle = TH.ink; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText(fmtBp(gb - ga), (a + b) / 2, M.top + 2);
+    }
+    tip.style.display = 'none';
+    return;
+  }
+  H.gene = null;
+  const AP = G.L.annotPanel;
+  if (AP && G.L.annot && H.x != null && H.y >= AP.y0 - 4 && H.y <= AP.y0 + AP.h) {
+    const row = Math.floor((H.y - AP.y0 + 4) / ROWH);
+    const it = G.L.annot.items.find(q => q.row === row && H.x >= q.x0 - 3 && H.x <= q.x1 + 3);
+    $('#overlay').style.cursor = it ? 'pointer' : 'crosshair';
+    if (!it) { tip.style.display = 'none'; return; }
+    H.gene = it;
+    const yc = AP.y0 + it.row * ROWH + 8;
+    ctx.strokeStyle = TH.accent; ctx.lineWidth = 1.5;
+    ctx.strokeRect(it.x0 - 3, yc - 8, Math.max(2, it.x1 - it.x0) + 6, 16);
+    const g = it.g;
+    tip.textContent = '';
+    const head = document.createElement('div'); head.className = 't-head'; head.textContent = `${g.chrom}:${fmtInt(g.s + 1)}-${fmtInt(g.e)}（${fmtBp(g.e - g.s)}，${g.st === '-' ? '负链' : g.st === '+' ? '正链' : '链未知'}）`;
+    const row1 = document.createElement('div'); row1.className = 'row';
+    const b = document.createElement('b'); b.textContent = g.name;
+    const sp = document.createElement('span'); sp.textContent = [g.name !== g.id ? g.id : '', g.type].filter(Boolean).join(' · ');
+    row1.append(b, sp);
+    const sub = document.createElement('div'); sub.className = 'sub'; sub.style.marginLeft = '0';
+    sub.textContent = `${g.ntx || 0} 个转录本` + (g.ex ? ` · ${g.ex.length} 个外显子区段` : '') + (g.cds && g.cds.length ? ` · CDS ${fmtBp(g.cds.reduce((a, [x, y]) => a + y - x, 0))}` : '') + ' · 单击放大';
+    tip.append(head, row1, sub);
+    placeTipAt(H.x, H.y);
+    return;
+  }
+  $('#overlay').style.cursor = 'crosshair';
+  if (H.x == null || H.x < X0 || H.x > X1) { tip.style.display = 'none'; return; }
+  const xs = segAt(xm, H.x);
+  if (!xs) { tip.style.display = 'none'; return; }
+  const g = px2g(xs, H.x);
+  const k = S.data.segs.findIndex(s => s.chrom === xs.chrom);
+  if (k < 0) { tip.style.display = 'none'; return; }
+  const ds = S.data.segs[k];
+  const i = Math.floor(g / ds.unit) - ds.firstUnit;
+  if (i < 0 || i >= ds.n) { tip.style.display = 'none'; return; }
+  const [a, b] = unitRange(ds, i);
+  const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end));
+  const cx = xb - xa > 3 ? (xa + xb) / 2 : H.x;
+  // crosshair hairline (snapped)
+  ctx.strokeStyle = TH.ink2; ctx.globalAlpha = 0.6; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(Math.round(cx) + .5, M.top); ctx.lineTo(Math.round(cx) + .5, G.L.H - M.bottom); ctx.stroke();
+  ctx.globalAlpha = 1;
+  if (xb - xa > 3) { ctx.fillStyle = hexA(TH.ink, 0.05); ctx.fillRect(xa, M.top, xb - xa, G.L.H - M.top - M.bottom); }
+  // tooltip
+  tip.textContent = '';
+  const head = document.createElement('div'); head.className = 't-head';
+  head.textContent = b - a <= 1 ? `${ds.chrom}:${fmtInt(a + 1)}` : `${ds.chrom}:${fmtInt(a + 1)}-${fmtInt(b)}（${fmtBp(b - a)}）`;
+  tip.append(head);
+  for (const gg of G.geo) {
+    for (const t of gg.grp) {
+      const ts = t.segs[k]; if (!ts) continue;
+      const f = S.files.find(x => x.id === t.id), col = t.kind === 'B' ? TH.ink2 : colorOf(f);
+      const v = ts.mean[i];
+      // marker: 8px dot with 2px surface ring
+      if (!gg.heat) {
+        const y = gg.Y(v);
+        ctx.fillStyle = TH.surface; ctx.beginPath(); ctx.arc(cx, y, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, y, 4, 0, Math.PI * 2); ctx.fill();
+      }
+      const row = document.createElement('div'); row.className = 'row';
+      const lk = document.createElement('span'); lk.className = 'lk'; lk.style.background = col;
+      const bv = document.createElement('b'); bv.textContent = (b - a <= 1 ? fmtInt(v) : fmtDepth(v)) + '×';
+      const nm = document.createElement('span'); nm.textContent = t.name;
+      row.append(lk, bv, nm); tip.append(row);
+      if (t.kind === 'delta') {
+        const sub = document.createElement('div'); sub.className = 'sub';
+        sub.textContent = `只在 A ${fmtDepth(ts.aOnly[i])}× · 只在 B ${fmtDepth(ts.bOnly[i])}×` + (ts.cnt[i] ? ` · 计数方式 ${fmtDepth(ts.cnt[i])}×` : '') + ' · 单击查看原因和 reads';
+        tip.append(sub);
+      } else if (b - a > 1) {
+        const sub = document.createElement('div'); sub.className = 'sub';
+        let txt = `覆盖 ${ts.cov[i]}% · 逐碱基 ${fmtInt(ts.minD[i])}–${fmtInt(ts.maxD[i])}`;
+        if (ts.minM) txt += ` · bin均值 ${fmtDepth(ts.minM[i])}–${fmtDepth(ts.maxM[i])}`;
+        if (S.disp.smooth > 1) {
+          const h = S.disp.smooth >> 1, sl = ts.mean.slice(Math.max(0, i - h), i + h + 1);
+          txt += ` · 平滑 ${fmtDepth(sl.reduce((a, b) => a + b, 0) / sl.length)}`;
+        }
+        sub.textContent = txt; tip.append(sub);
+      }
+    }
+  }
+  if (S.data.gc && S.disp.gc && S.data.gc[k]) {
+    const gv = S.data.gc[k][i];
+    const sub = document.createElement('div'); sub.className = 'sub'; sub.style.marginLeft = '0';
+    sub.textContent = 'GC ' + (gv < 0 ? 'N' : gv.toFixed(1) + '%'); tip.append(sub);
+  }
+  tip.style.display = 'block';
+  const r = $('#overlay').getBoundingClientRect();
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let tx = r.left + cx + 16, ty = r.top + (H.y ?? 40) + 12;
+  if (tx + tw > window.innerWidth - 8) tx = r.left + cx - tw - 16;
+  if (ty + th > window.innerHeight - 8) ty = window.innerHeight - th - 8;
+  tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
+}
+
+function setupPlotEvents() {
+  const ov = $('#overlay');
+  let drag = null;
+  ov.addEventListener('pointerdown', e => {
+    if (!G || !S.view) return;
+    const x = e.offsetX;
+    if (e.button === 1 || e.shiftKey || e.altKey) {
+      drag = { mode: 'pan', x0: x, view: { ...S.view } };
+    } else if (e.button === 0) {
+      drag = { mode: 'sel', x0: x };
+    } else return;
+    ov.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  ov.addEventListener('pointermove', e => {
+    H.x = e.offsetX; H.y = e.offsetY;
+    if (drag && drag.mode === 'sel' && Math.abs(e.offsetX - drag.x0) > 3) {
+      H.sel = { a: clamp(drag.x0, G.X0, G.X1), b: clamp(e.offsetX, G.X0, G.X1) };
+    } else if (drag && drag.mode === 'pan' && drag.view.mode === 'region') {
+      const v = drag.view, w = v.end - v.start;
+      const dg = (drag.x0 - e.offsetX) / (G.X1 - G.X0) * w;
+      S.view = normView({ ...v, start: v.start + dg, end: v.end + dg });
+      updateLocus(); draw(); drawOverview(); return;
+    }
+    drawOverlay();
+  });
+  ov.addEventListener('pointerup', e => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (d.mode === 'pan') {
+      if (d.view.mode === 'region') { S.history.push(d.view); setView(S.view, false, true); }
+      return;
+    }
+    if (H.sel && Math.abs(H.sel.b - H.sel.a) > 4) {
+      const a = Math.min(H.sel.a, H.sel.b), b = Math.max(H.sel.a, H.sel.b);
+      H.sel = null;
+      const sa = segAt(G.xm, a) || G.xm.segs[0], sb = segAt(G.xm, b);
+      if (sa) {
+        const end = sb === sa ? px2g(sa, b) : sa.end;
+        setView({ mode: 'region', chrom: sa.chrom, start: px2g(sa, a), end });
+      }
+      return;
+    }
+    H.sel = null;
+    if (H.gene) { gotoGene(H.gene.g); return; }
+    if (S.data && S.data.compare && cmpActive()) {
+      const xs = segAt(G.xm, e.offsetX);
+      const k = xs ? S.data.segs.findIndex(s => s.chrom === xs.chrom) : -1;
+      if (k >= 0) {
+        const ds = S.data.segs[k], i = Math.floor(px2g(xs, e.offsetX) / ds.unit) - ds.firstUnit;
+        if (i >= 0 && i < ds.n) {
+          const [a, b] = unitRange(ds, i);
+          showCmpTab(); loadEvidence({ chrom: ds.chrom, start: a, end: b });
+          return;
+        }
+      }
+    }
+    if (G.xm.genome) {
+      const s = segAt(G.xm, e.offsetX);
+      if (s) setView({ mode: 'region', chrom: s.chrom, start: 0, end: s.end });
+      return;
+    }
+    drawOverlay();
+  });
+  ov.addEventListener('pointerleave', () => { if (!drag) { H.x = null; drawOverlay(); } });
+  ov.addEventListener('dblclick', e => { if (S.view && S.view.mode === 'region') zoom(2, (e.offsetX - G.X0) / (G.X1 - G.X0)); });
+  ov.addEventListener('wheel', e => {
+    if (!G || !S.view || e.ctrlKey && false) return;
+    const ax = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (S.view.mode === 'genome') {
+      if (e.deltaY < 0 && !ax) { const s = segAt(G.xm, e.offsetX); if (s) setView({ mode: 'region', chrom: s.chrom, start: 0, end: s.end }); e.preventDefault(); }
+      return;
+    }
+    e.preventDefault();
+    if (ax || e.shiftKey) { pan((ax ? e.deltaX : e.deltaY) / (G.X1 - G.X0)); return; }
+    const f = Math.pow(1.0018, e.deltaY * (e.deltaMode === 1 ? 33 : 1));
+    zoom(clamp(f, 0.5, 2), clamp((e.offsetX - G.X0) / (G.X1 - G.X0), 0, 1));
+  }, { passive: false });
+}
+
+// ------------------------------------------------------------ overview (chromosome bar)
+function drawOverview() {
+  const cv = $('#overview');
+  const W = Math.max(100, $('#overviewWrap').clientWidth - 24);
+  const ctx = sizeCanvas(cv, W, 26);
+  ctx.clearRect(0, 0, W, 26);
+  const v = S.view;
+  $('#overviewWrap').style.display = v && v.mode === 'region' ? '' : 'none';
+  if (!v || v.mode !== 'region') return;
+  const r = refByName(v.chrom); if (!r) return;
+  const X0 = M.left + 1, X1 = W - M.right + 1;
+  ctx.fillStyle = TH.grid; roundRectPath(ctx, X0, 5, X1 - X0, 6, 3); ctx.fill();
+  const a = X0 + v.start / r.len * (X1 - X0), b = X0 + v.end / r.len * (X1 - X0);
+  const w = Math.max(3, b - a);
+  ctx.fillStyle = hexA(TH.accent, 0.25); ctx.strokeStyle = TH.accent; ctx.lineWidth = 1.5;
+  roundRectPath(ctx, Math.min(a, X1 - 3), 2, w, 12, 3); ctx.fill(); ctx.stroke();
+  ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = TH.ink2;
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'right'; ctx.fillText(r.name, X0 - 8, 8);
+  ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillText('0', X0, 15);
+  ctx.textAlign = 'right'; ctx.fillText(fmtBp(r.len), X1, 15);
+}
+function roundRectPath(ctx, x, y, w, h, r) { ctx.beginPath(); r = Math.min(r, w / 2, h / 2); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath(); }
+function setupOverview() {
+  const cv = $('#overview');
+  let drag = null;
+  const toG = (x) => { const r = refByName(S.view.chrom); const W = cv.clientWidth; return (x - M.left - 1) / (W - M.right - M.left) * r.len; };
+  cv.addEventListener('pointerdown', e => {
+    if (!S.view || S.view.mode !== 'region') return;
+    const g = toG(e.offsetX), v = S.view;
+    if (g >= v.start && g <= v.end) drag = { g0: g, view: { ...v } };
+    else { const w = v.end - v.start; setView({ ...v, start: g - w / 2, end: g + w / 2 }); }
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dg = toG(e.offsetX) - drag.g0;
+    S.view = normView({ ...drag.view, start: drag.view.start + dg, end: drag.view.end + dg });
+    updateLocus(); draw(); drawOverview();
+  });
+  cv.addEventListener('pointerup', () => { if (drag) { S.history.push(drag.view); drag = null; setView(S.view, false); } });
+}
+
+// ------------------------------------------------------------ bottom panes
+function renderBottom() { renderStats(); renderDist(); renderGC(); renderGenesPane(); renderCmpPane(); }
+function setAnnot(info) {
+  S.annot = info;
+  $('#annotBtn').classList.toggle('on', !!info);
+  $('#annotBtn').title = info ? `基因注释：${info.path}\n${fmtInt(info.genes)} 个基因 · ${fmtInt(info.transcripts)} 个转录本` : '加载基因注释 GFF3 / GTF / BED';
+}
+function gsBody() {
+  const v = S.view;
+  return { files: visibleFiles().map(f => f.id), mode: v.mode, chrom: v.chrom || '', start: v.start || 0, end: v.end || 0,
+    filter: { ...S.filter }, scope: S.gs.scope, feature: S.gs.feature, level: S.gs.level };
+}
+function renderGenesPane() {
+  if (!$('#pGenes').classList.contains('act')) return;
+  if (!S.annot) { gsMsg('请先点击右上角「基因注释」加载 GFF3 / GTF / BED 文件'); $('#gsTbl').textContent = ''; return; }
+  if (!S.view || !visibleFiles().length) return;
+  const key = JSON.stringify(gsBody());
+  if (S.gs.scope === 'view' && key !== S.gs.key && key !== S.gs.pending) runGeneStatsSoon();
+  renderGeneTable();
+}
+function gsMsg(t) { $('#gsMsg').textContent = t; }
+async function runGeneStats() {
+  if (!S.annot || !S.view || !visibleFiles().length) return;
+  const body = gsBody(), key = JSON.stringify(body), seq = ++S.gsSeq;
+  S.gs.pending = key;
+  gsMsg('计算中…');
+  try {
+    const { job } = await api('/api/genestats', body);
+    const j = await waitJob(job, p => { if (seq === S.gsSeq) gsMsg(`${p.stage || '计算中'} ${Math.round(p.progress * 100)}% · ${p.elapsed.toFixed(1)} s`); });
+    if (seq !== S.gsSeq) return;
+    S.gs.data = j.result; S.gs.key = key;
+    gsMsg(`${fmtInt(j.result.rows.length)} 行 · 用时 ${j.elapsed < 1 ? Math.round(j.elapsed * 1000) + ' ms' : j.elapsed.toFixed(1) + ' s'}`);
+    renderGeneTable();
+  } catch (e) { if (seq === S.gsSeq && !(e instanceof Cancelled)) gsMsg('失败：' + e.message); }
+  finally { if (seq === S.gsSeq) S.gs.pending = null; }
+}
+const runGeneStatsSoon = debounce(runGeneStats, 350);
+function gsRows() {
+  const d = S.gs.data;
+  if (!d) return [];
+  const q = S.gs.filter.trim().toLowerCase();
+  let idx = d.rows.map((_, i) => i);
+  if (q) idx = idx.filter(i => d.rows[i].name.toLowerCase().includes(q) || d.rows[i].id.toLowerCase().includes(q));
+  const k = S.gs.sortK, dir = S.gs.sortDir;
+  if (k) {
+    const val = i => {
+      const r = d.rows[i];
+      if (k === 'name') return r.name.toLowerCase();
+      if (k === 'len') return r.len;
+      if (k === 'pos') return i;
+      const t = d.tracks[+k.slice(1)];
+      return k[0] === 'm' ? t.mean[i] : t.cov[i];
+    };
+    idx.sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * dir; });
+  }
+  return idx;
+}
+function renderGeneTable() {
+  const tbl = $('#gsTbl'), d = S.gs.data;
+  tbl.textContent = '';
+  if (!d) return;
+  const tx = d.level === 'tx';
+  const hr = tbl.createTHead().insertRow();
+  const cols = [['name', '基因'], ...(tx ? [['id', '转录本']] : []), ['pos', '位置'], ['len', d.feature === 'gene' ? '长度' : d.feature + ' 长度']];
+  d.tracks.forEach((t, ti) => { cols.push(['m' + ti, `${t.name} 平均深度`]); cols.push(['c' + ti, `${t.name} 覆盖度`]); });
+  for (const [k, label] of cols) {
+    const th = document.createElement('th');
+    th.textContent = label + (S.gs.sortK === k ? (S.gs.sortDir > 0 ? ' ▲' : ' ▼') : '');
+    if (S.gs.sortK === k) th.className = 'sorted';
+    if (k !== 'id') th.onclick = () => { if (S.gs.sortK === k) S.gs.sortDir = -S.gs.sortDir; else { S.gs.sortK = k; S.gs.sortDir = k[0] === 'm' || k[0] === 'c' ? 1 : 1; } renderGeneTable(); };
+    hr.append(th);
+  }
+  const idx = gsRows();
+  const tb = tbl.createTBody();
+  const LIMIT = 500;
+  for (const i of idx.slice(0, LIMIT)) {
+    const r = d.rows[i], tr = tb.insertRow();
+    tr.title = '单击跳到该基因';
+    tr.onclick = () => gotoGene({ id: r.id, name: r.name, chrom: r.chrom, s: r.s, e: r.e });
+    tr.insertCell().textContent = r.name;
+    if (tx) tr.insertCell().textContent = r.id;
+    tr.insertCell().textContent = `${r.chrom}:${fmtInt(r.s + 1)}-${fmtInt(r.e)}`;
+    tr.insertCell().textContent = fmtInt(r.len);
+    for (const t of d.tracks) {
+      tr.insertCell().textContent = fmtDepth(t.mean[i]) + '×';
+      tr.insertCell().textContent = t.cov[i].toFixed(2) + '%';
+    }
+  }
+  if (idx.length > LIMIT) {
+    const tr = tb.insertRow(), td = tr.insertCell();
+    td.colSpan = cols.length; td.className = 'muted';
+    td.textContent = `共 ${fmtInt(idx.length)} 行，只显示前 ${LIMIT} 行；可排序、筛选，或导出 CSV 查看全部。`;
+  }
+}
+function exportGeneCsv() {
+  const d = S.gs.data;
+  if (!d) { toast('请先计算基因统计', true); return; }
+  const head = ['gene', 'id', 'chrom', 'start', 'end', 'length'];
+  d.tracks.forEach(t => head.push(t.name + ' mean_depth', t.name + ' coverage_pct'));
+  const rows = [head];
+  for (const i of gsRows()) {
+    const r = d.rows[i];
+    const row = [r.name, r.id, r.chrom, r.s + 1, r.e, r.len];
+    d.tracks.forEach(t => row.push(t.mean[i], t.cov[i]));
+    rows.push(row);
+  }
+  const csv = rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
+  download(URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })), `gene_depth_${d.feature}_${d.level}_${baseName()}.csv`);
+}
+function visTracks() { return S.data ? S.data.tracks.filter(t => t.kind !== 'delta' && S.files.some(f => f.id === t.id && f.visible)) : []; }
+function renderStats() {
+  const tbl = $('#statsTbl');
+  tbl.textContent = '';
+  const ts = visTracks();
+  if (!ts.length) { const r = tbl.insertRow(); r.insertCell().textContent = S.files.length ? '暂无数据' : ''; return; }
+  const thr = (ts[0].stats.thresholds || []).map(t => t.x);
+  const cols = ['样本', '区域长度', '平均深度', '中位数', 'P10–P90', '覆盖度 ≥1×', ...thr.slice(1).map(x => `≥${x}×`), '均一性*', '最小', '最大', 'SD', 'Reads', '用时'];
+  const hr = tbl.createTHead().insertRow();
+  cols.forEach(c => { const th = document.createElement('th'); th.textContent = c; if (c === '均一性*') th.title = '深度 ≥ 0.2×平均深度 的碱基比例'; hr.append(th); });
+  const tb = tbl.createTBody();
+  for (const t of ts) {
+    const st = t.stats, f = S.files.find(x => x.id === t.id);
+    const r = tb.insertRow();
+    const c0 = r.insertCell(); const lk = document.createElement('span'); lk.className = 'lk'; lk.style.background = t.kind === 'B' ? TH.ink2 : colorOf(f); c0.append(lk, document.createTextNode(t.name));
+    const pctOf = x => { const q = (st.thresholds || []).find(y => y.x === x); return q ? q.pct.toFixed(2) + '%' : '—'; };
+    const vals = t.error ? [t.error] : [fmtBp(st.length), fmtDepth(st.mean) + '×', fmtDepth(st.median) + '×', `${fmtDepth(st.p10)}–${fmtDepth(st.p90)}`, st.coverage.toFixed(2) + '%',
+      ...thr.slice(1).map(pctOf), st.uniformity.toFixed(2) + '%', fmtInt(st.min), fmtInt(st.max), fmtDepth(st.sd), fmtInt(st.reads), (t.ms < 1000 ? t.ms.toFixed(0) + ' ms' : (t.ms / 1000).toFixed(2) + ' s')];
+    for (const v of vals) r.insertCell().textContent = v;
+  }
+}
+// ------------------------------------------------------------ policy comparison pane
+const REASON_ZH = { unmapped: '未比对', secondary: '次要比对', supplementary: '补充比对', duplicate: '重复', qcfail: 'QC失败', flag_other: '其他flag',
+  flag_missing: '缺少必需flag', mapq: 'MAPQ低', mapq255: 'MAPQ=255', multimap: '多重比对', identity: '一致度低', identity_unknown: '一致度未知', short: '比对过短',
+  base_quality_unknown: '无碱基质量', count_deletions: '缺失D计数不同', base_quality: '碱基质量门槛不同', mate_overlap: '配对重叠计数不同',
+  mate_transfer: '配对重叠在两端间转移', '-': '—' };
+const KIND_ZH = { A_only: '只在 A 计数', B_only: '只在 B 计数', counting: '两者都计数但方式不同', A_only_any: '只在 A（单项合计）',
+  B_only_any: '只在 B（单项合计）', counting_any: '计数方式（单项合计）' };
+const zhReasons = r => r.split('+').map(x => REASON_ZH[x] || x).join(' + ');
+function policyText(f) {
+  const p = [];
+  if (f.excl !== 1796) p.push(`排除flag ${f.excl}`);
+  if (f.incl) p.push(`需含flag ${f.incl}`);
+  if (f.mapq) p.push(`MAPQ≥${f.mapq}`);
+  if (f.mapq255Drop) p.push('去除MAPQ=255');
+  if (f.unique) p.push('唯一比对');
+  if (f.primary) p.push('最优比对');
+  if (f.minIdent > 0) p.push(`一致度≥${fmtPct(f.minIdent)}%`);
+  if (f.noIdentDrop) p.push('去除一致度未知');
+  if (f.minLen > 0) p.push(`比对长度≥${f.minLen}`);
+  if (f.minBaseQ > 0) p.push(`碱基质量≥${f.minBaseQ}`);
+  if (f.noQualDrop) p.push('去除无碱基质量');
+  if (f.countDel) p.push('计入缺失');
+  if (f.noOverlap) p.push('配对重叠计一次');
+  return p.length ? p.join(' · ') : '默认规则';
+}
+function cmpQuery(sel, fileId) {
+  const v = S.view;
+  const r = sel || { chrom: v.chrom, start: v.start, end: v.end };
+  return { files: [fileId], file: fileId, mode: 'region', chrom: r.chrom, start: Math.floor(r.start), end: Math.ceil(r.end), bin: 1, px: 1000,
+    filter: { ...S.filter }, filterB: { ...S.cmp.filter }, thresholds: [S.cmp.T], limit: 300 };
+}
+function evFile() {
+  const vis = S.files.filter(f => f.visible && f.index);
+  return vis.find(f => f.id === S.evSample) || vis[0];
+}
+async function loadEvidence(sel) {
+  const f = evFile();
+  if (!f || !cmpActive()) return;
+  S.cmpSel = sel || null;
+  const seq = ++S.evSeq;
+  S.evid = { loading: true };
+  renderCmpPane(); draw();
+  try {
+    const r = await api('/api/evidence', cmpQuery(sel, f.id));
+    if (seq !== S.evSeq) return;
+    S.evid = r;
+  } catch (e) {
+    if (seq !== S.evSeq) return;
+    S.evid = { error: e.message };
+  }
+  renderCmpPane();
+}
+function cell(r, v, cls) { const c = r.insertCell(); c.textContent = v; if (cls) c.className = cls; return c; }
+function renderCmpPane() {
+  const wrap = $('#cmpWrap');
+  if (!wrap) return;
+  const sel = $('#evSample');
+  const vis = S.files.filter(f => f.visible && f.index);
+  sel.textContent = '';
+  for (const f of vis) { const o = document.createElement('option'); o.value = f.id; o.textContent = f.name; sel.append(o); }
+  const ef = evFile(); if (ef) sel.value = ef.id;
+  sel.style.display = vis.length > 1 ? '' : 'none';
+  wrap.textContent = '';
+  const d = S.data;
+  const on = cmpActive() && d && d.compare;
+  $('#cmpMsg').textContent = !S.cmp.on ? '在工具栏「对比 ▾」里启用规则对比' : !cmpActive() ? '规则对比只在染色体或区域视图中进行' :
+    on ? `A：${policyText(S.filter)}　｜　B：${policyText(S.cmp.filter)}` : '计算中…';
+  ['#evView', '#evDl', '#cmpMan', '#cmpZip'].forEach(id => $(id).disabled = !on);
+  if (!on) return;
+  // per-sample summary
+  const h = document.createElement('h5'); h.textContent = '当前视图'; wrap.append(h);
+  const tbl = document.createElement('table'); tbl.className = 'stats'; wrap.append(tbl);
+  const T = S.cmp.T;
+  const cols = ['样本', 'A 深度和', 'B 深度和', '差 A−B', 'A 均值', 'B 均值', '只在 A', '只在 B', '计数方式', `A≥${T}× 而 B<${T}×`, `B≥${T}× 而 A<${T}×`, 'A 中位数', 'B 中位数', '不可判断'];
+  const hr = tbl.createTHead().insertRow(); cols.forEach(c => { const th = document.createElement('th'); th.textContent = c; hr.append(th); });
+  const tb = tbl.createTBody();
+  for (const c of d.compare) {
+    if (!vis.some(f => f.id === c.id)) continue;
+    const r = tb.insertRow();
+    cell(r, c.name);
+    if (c.error) { cell(r, c.error); continue; }
+    const L = c.length || 1;
+    const und = c.undet.map((u, i) => (u[0] || u[1] || u[2]) ? `${'AB'[i]}：${u[0] ? '一致度未知 ' + fmtInt(u[0]) : ''}${u[1] ? ' MAPQ=255 ' + fmtInt(u[1]) : ''}${u[2] ? ' 无碱基质量 ' + fmtInt(u[2]) : ''}` : '').filter(Boolean).join('；') || '—';
+    [fmtInt(c.sumA), fmtInt(c.sumB), fmtInt(c.sumA - c.sumB), fmtDepth(c.sumA / L) + '×', fmtDepth(c.sumB / L) + '×', fmtInt(c.aOnly), fmtInt(c.bOnly),
+      fmtInt(c.cnt), fmtInt(c.lost[0]) + ' bp', fmtInt(c.gained[0]) + ' bp', fmtDepth(c.statsA.median) + '×', fmtDepth(c.statsB.median) + '×'].forEach(v => cell(r, v, 'n'));
+    cell(r, und);
+  }
+  const note = document.createElement('div'); note.className = 'muted'; note.style.fontSize = '11px'; note.style.marginTop = '4px';
+  note.textContent = '深度和单位为 read-bases（各碱基深度之和）。差 = 只在 A − 只在 B + 计数方式；中位数等统计由 A、B 各自独立计算。';
+  wrap.append(note);
+  // reasons for the evidence sample (view, or the selected range)
+  const ev = S.evid;
+  const cs = d.compare.find(c => ef && c.id === ef.id);
+  const reasons = ev && ev.reasons ? ev.reasons : cs ? cs.reasons : [];
+  const h2 = document.createElement('h5');
+  h2.textContent = `差异原因（互斥组合）· ${ef ? ef.name : ''} · ` + (ev && ev.chrom ? `${ev.chrom}:${fmtInt(ev.start + 1)}-${fmtInt(ev.end)}` : '当前视图');
+  wrap.append(h2);
+  if (!reasons.length) { const m = document.createElement('div'); m.className = 'muted'; m.textContent = '两套规则在这里计数完全相同'; wrap.append(m); }
+  else {
+    const t2 = document.createElement('table'); t2.className = 'stats'; wrap.append(t2);
+    const r0 = t2.createTHead().insertRow(); ['类别', '原因', 'reads', '深度和 (read-bases)', '只在 A 计入', '只在 B 计入'].forEach(c => { const th = document.createElement('th'); th.textContent = c; r0.append(th); });
+    const b2 = t2.createTBody();
+    for (const x of reasons) {
+      const r = b2.insertRow(); if (x.kind.endsWith('_any')) r.className = 'sub';
+      cell(r, KIND_ZH[x.kind] || x.kind); cell(r, zhReasons(x.reasons)); cell(r, fmtInt(x.records), 'n'); cell(r, fmtInt(x.bases), 'n');
+      cell(r, fmtInt(x.plus || 0), 'n'); cell(r, fmtInt(x.minus || 0), 'n');
+    }
+    const nt = document.createElement('div'); nt.className = 'muted'; nt.style.fontSize = '11px'; nt.style.marginTop = '4px';
+    nt.textContent = '前几行是互斥组合（每条 read 只属一行）；「单项合计」按单个条件或原因汇总，一条 read 可出现在多行。「只在 A/B 计入」是逐位点的正、负贡献，净差 = 只在 A − 只在 B。';
+    wrap.append(nt);
+  }
+  // evidence rows
+  const h3 = document.createElement('h5'); wrap.append(h3);
+  if (!ev) { h3.textContent = '证据'; const m = document.createElement('div'); m.className = 'muted'; m.textContent = '单击图中位置查看该处计数不同的 reads，或点「列出当前视图的证据」。'; wrap.append(m); return; }
+  if (ev.loading) { h3.textContent = '证据：读取中…'; return; }
+  if (ev.error) { h3.textContent = '证据：' + ev.error; return; }
+  h3.textContent = `证据：${fmtInt(ev.total)} 条记录在两套规则下计数不同` + (ev.total > ev.shown ? `（预览前 ${fmtInt(ev.shown)} 条，按文件顺序；「导出全部证据」为完整表）` : '（全部）') + ` · ${ev.ms.toFixed(0)} ms`;
+  // the selection, exactly (all records, not only the preview)
+  if (ev.locus) {
+    const L = Math.max(1, ev.end - ev.start);
+    const sd = document.createElement('div'); sd.className = 'evsum';
+    const one = L === 1;
+    sd.textContent = `${ev.locus}（${fmtBp(L)}）· A ${one ? '深度' : '深度和'} ${fmtInt(ev.sumA)}${one ? '' : `（均值 ${fmtDepth(ev.sumA / L)}×）`}` +
+      ` · B ${one ? '深度' : '深度和'} ${fmtInt(ev.sumB)}${one ? '' : `（均值 ${fmtDepth(ev.sumB / L)}×）`} · 差 ${fmtInt(ev.sumA - ev.sumB)}` +
+      ` = 只在 A ${fmtInt(ev.aOnly)} − 只在 B ${fmtInt(ev.bOnly)} + 计数方式 ${fmtInt(ev.cnt)}` +
+      ` · 逐位点：只在 A 计入 ${fmtInt(ev.plus)}，只在 B 计入 ${fmtInt(ev.minus)}`;
+    const cp = document.createElement('button'); cp.className = 'btn'; cp.textContent = '复制 IGV 位置'; cp.style.marginLeft = '8px';
+    cp.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(ev.locus).then(() => toast('已复制 ' + ev.locus), () => toast(ev.locus)); };
+    sd.append(cp); wrap.append(sd);
+  }
+  if (!ev.rows || !ev.rows.length) return;
+  const t3 = document.createElement('table'); t3.className = 'stats ev'; wrap.append(t3);
+  const show = ['qname', 'read_end', 'type', 'locus', 'flag', 'mapq', 'cigar', 'identity', 'class', 'reasons', 'bases_A', 'bases_B', 'plus', 'minus', 'delta',
+    'segments_A', 'segments_B', 'undetermined', 'record_key', 'mate_record', 'record_id', 'read_group'];
+  const zh = { qname: 'read 名', read_end: '端', type: '比对', locus: '位置 (IGV)', flag: 'FLAG', mapq: 'MAPQ', cigar: 'CIGAR', identity: '一致度', class: '类别', reasons: '原因',
+    bases_A: 'A 计入', bases_B: 'B 计入', plus: '只在 A', minus: '只在 B', delta: '差', segments_A: 'A 计入片段', segments_B: 'B 计入片段',
+    undetermined: '不可判断', record_key: '记录键（内容）', mate_record: '扣除重叠的另一端', record_id: '记录 ID（文件偏移）', read_group: '读组' };
+  const col = k => ev.header.indexOf(k);
+  const r0 = t3.createTHead().insertRow(); show.forEach(k => { const th = document.createElement('th'); th.textContent = zh[k] || k; r0.append(th); });
+  const b3 = t3.createTBody();
+  for (const row of ev.rows) {
+    const r = b3.insertRow();
+    const flag = +row[col('flag')];
+    show.forEach(k => {
+      let raw;
+      if (k === 'type') raw = flag & 0x800 ? '补充' : flag & 0x100 ? '次要' : '主';
+      else if (k === 'locus') raw = `${row[col('chrom')]}:${+row[col('start')] + 1}-${row[col('end')]}`;
+      else raw = row[col(k)];
+      let v = raw;
+      if (k === 'class') v = KIND_ZH[v] || v;
+      if (k === 'reasons') v = zhReasons(v);
+      if ((k === 'segments_A' || k === 'segments_B') && v.length > 28) v = v.slice(0, 26) + '…';
+      const c = cell(r, v, ['flag', 'mapq', 'bases_A', 'bases_B', 'plus', 'minus', 'delta'].includes(k) ? 'n' : '');
+      c.title = raw;
+    });
+  }
+}
+function evDownload() {
+  const f = evFile();
+  if (!f || !cmpActive()) return;
+  download('/api/evidence?download=1&q=' + encodeURIComponent(JSON.stringify(cmpQuery(S.cmpSel, f.id))));
+  toast('已开始下载全部证据（全量，不抽样）');
+}
+function cmpManifest(bundle) {
+  const f = evFile();
+  if (!f || !cmpActive()) return;
+  download('/api/cmpmanifest?' + (bundle ? 'bundle=1&' : '') + 'q=' + encodeURIComponent(JSON.stringify(cmpQuery(S.cmpSel, f.id))));
+  toast(bundle ? '正在计算并打包无损结果（与命令行 compare 相同）' : '正在计算无损结果的摘要并生成复算清单');
+}
+// policy B controls
+function syncCmpUI() {
+  const b = S.cmp.filter;
+  $('#cmpOn').checked = S.cmp.on;
+  $('#cmpANote').textContent = 'A：' + policyText(S.filter);
+  $('#bMapq').value = b.mapq; $('#bExcl').value = b.excl; $('#bIncl').value = b.incl;
+  $('#bMinIdent').value = fmtPct(b.minIdent || 0); $('#bMinLen').value = b.minLen || 0;
+  $('#bDel').checked = b.countDel; $('#bOv').checked = b.noOverlap;
+  $('#b255').value = b.mapq255Drop ? 'drop' : 'keep'; $('#bNoId').value = b.noIdentDrop ? 'drop' : 'keep';
+  $('#bMinBQ').value = b.minBaseQ || 0; $('#bNoQual').value = b.noQualDrop ? 'drop' : 'keep';
+  const mode = b.unique ? (b.primary ? 'both' : 'unique') : (b.primary ? 'primary' : 'all');
+  $$('#bAlnSeg button').forEach(x => x.classList.toggle('on', x.dataset.v === mode));
+  $('#cmpT').value = S.cmp.T;
+  $('#cmpBtn').classList.toggle('on', S.cmp.on);
+  $('#cmpBtn').textContent = S.cmp.on ? '对比中 ▾' : '对比 ▾';
+}
+function cmpChanged() { S.evid = null; S.cmpSel = null; syncCmpUI(); save(); if (S.cmp.on) requestData(); }
+function setupCompare() {
+  $('#cmpBtn').onclick = e => { syncCmpUI(); togglePop('#cmpPop', e.currentTarget); };
+  $('#cmpOn').onchange = e => { S.cmp.on = e.target.checked; S.evid = null; S.cmpSel = null; syncCmpUI(); save(); requestData(); };
+  const intB = (id, key, maxv) => $(id).addEventListener('change', e => {
+    const v = Math.round(+e.target.value);
+    if (!Number.isFinite(v) || v < 0 || v > maxv) { toast(`请输入 0–${maxv} 的整数`, true); syncCmpUI(); return; }
+    S.cmp.filter[key] = v; cmpChanged();
+  });
+  intB('#bMapq', 'mapq', 255); intB('#bExcl', 'excl', 65535); intB('#bIncl', 'incl', 65535); intB('#bMinLen', 'minLen', 1e9); intB('#bMinBQ', 'minBaseQ', 93);
+  $('#bNoQual').onchange = e => { S.cmp.filter.noQualDrop = e.target.value === 'drop'; cmpChanged(); };
+  $('#bMinIdent').addEventListener('change', e => {
+    const v = +e.target.value;
+    if (!Number.isFinite(v) || v < 0 || v > 100) { toast('一致度请输入 0–100（%）', true); syncCmpUI(); return; }
+    S.cmp.filter.minIdent = Math.round(v * 100) / 10000; cmpChanged();
+  });
+  $('#bDel').onchange = e => { S.cmp.filter.countDel = e.target.checked; cmpChanged(); };
+  $('#bOv').onchange = e => { S.cmp.filter.noOverlap = e.target.checked; cmpChanged(); };
+  $('#b255').onchange = e => { S.cmp.filter.mapq255Drop = e.target.value === 'drop'; cmpChanged(); };
+  $('#bNoId').onchange = e => { S.cmp.filter.noIdentDrop = e.target.value === 'drop'; cmpChanged(); };
+  $('#bAlnSeg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    S.cmp.filter.unique = b.dataset.v === 'unique' || b.dataset.v === 'both'; S.cmp.filter.primary = b.dataset.v === 'primary' || b.dataset.v === 'both'; cmpChanged();
+  });
+  $('#bCopyA').onclick = () => { S.cmp.filter = { ...S.filter }; cmpChanged(); };
+  $('#bPresetQ').onclick = () => { S.cmp.filter = { ...S.filter, mapq: Math.max(S.filter.mapq, 30) }; cmpChanged(); };
+  $('#bPresetP').onclick = () => { S.cmp.filter = { ...S.filter, primary: true }; cmpChanged(); };
+  $('#bPresetU').onclick = () => { S.cmp.filter = { ...S.filter, mapq255Drop: true, noIdentDrop: true, noQualDrop: true }; cmpChanged(); };
+  $('#cmpT').addEventListener('change', e => {
+    const v = Math.round(+e.target.value);
+    if (!Number.isFinite(v) || v < 1 || v > 1e6) { toast('阈值请输入正整数', true); syncCmpUI(); return; }
+    S.cmp.T = v; cmpChanged();
+  });
+  $('#evSample').onchange = e => { S.evSample = e.target.value; loadEvidence(S.cmpSel); };
+  $('#evView').onclick = () => loadEvidence(null);
+  $('#evDl').onclick = evDownload;
+  $('#cmpMan').onclick = () => cmpManifest(false);
+  $('#cmpZip').onclick = () => cmpManifest(true);
+  syncCmpUI();
+}
+function showCmpTab() {
+  $$('.tab').forEach(x => x.classList.toggle('act', x.dataset.pane === 'pCmp'));
+  $$('.pane').forEach(p => p.classList.toggle('act', p.id === 'pCmp'));
+  $('#bottom').classList.remove('collapsed');
+}
+
+function paneCanvas(id) {
+  const cv = $(id), pane = cv.parentElement;
+  const W = pane.clientWidth, Hh = Math.max(120, pane.clientHeight - 4);
+  return { ctx: sizeCanvas(cv, W, Hh), W, H: Hh, cv };
+}
+let distGeo = null, gcGeo = null;
+function renderDist() {
+  if (!$('#pDist').classList.contains('act')) return;
+  const { ctx, W, H: Hh } = paneCanvas('#distCv');
+  ctx.fillStyle = TH.surface; ctx.fillRect(0, 0, W, Hh);
+  const ts = visTracks().filter(t => t.stats && t.stats.dist && t.stats.dist.length);
+  distGeo = null;
+  if (!ts.length) return;
+  const cum = S.distMode === 'cum';
+  const X0 = 56, X1 = W - 20, Y0 = 34, Y1 = Hh - 30;
+  const series = ts.map(t => {
+    const w = t.stats.distWidth, dist = t.stats.dist;
+    let ys = dist.map(v => v * 100);
+    if (cum) { let acc = 0; ys = ys.slice().reverse().map(v => (acc += v)).reverse(); }
+    return { t, w, ys, xs: dist.map((_, i) => i * w) };
+  });
+  const xmax = Math.max(...series.map(s => s.xs[s.xs.length - 1] + s.w)) || 1;
+  const ymax = cum ? 100 : Math.max(...series.flatMap(s => s.ys.slice(0, -1).concat([0]))) * 1.1 || 1;
+  const { ticks, top } = yTicks(ymax);
+  const X = v => X0 + v / xmax * (X1 - X0), Y = v => Y1 - clamp(v / top, 0, 1) * (Y1 - Y0);
+  ctx.font = '11px system-ui, sans-serif'; ctx.lineWidth = 1;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (const tv of ticks) { const y = Math.round(Y(tv)) + .5; ctx.strokeStyle = tv === 0 ? TH.axis : TH.grid; ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X1, y); ctx.stroke(); ctx.fillStyle = TH.ink2; ctx.fillText(fmtCompact(tv) + '%', X0 - 6, y); }
+  const step = niceStep(xmax / Math.max(2, (X1 - X0) / 90));
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let v = 0; v <= xmax; v += step) { const x = Math.round(X(v)) + .5; ctx.strokeStyle = TH.axis; ctx.beginPath(); ctx.moveTo(x, Y1); ctx.lineTo(x, Y1 + 4); ctx.stroke(); ctx.fillStyle = TH.ink2; ctx.fillText(fmtCompact(v) + '×', x, Y1 + 6); }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = TH.ink;
+  ctx.font = '600 12px system-ui, sans-serif';
+  ctx.fillText(cum ? '深度 ≥ X 的碱基比例' : '各深度的碱基比例', X0, 14);
+  ctx.font = '11px system-ui, sans-serif';
+  // legend (always for >= 2 series)
+  if (series.length >= 2) {
+    let lx = X0 + ctx.measureText(cum ? '深度 ≥ X 的碱基比例' : '各深度的碱基比例').width + 40;
+    for (const s of series) {
+      const col = colorOf(S.files.find(f => f.id === s.t.id));
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(lx, 14); ctx.lineTo(lx + 12, 14); ctx.stroke();
+      ctx.fillStyle = TH.ink2; ctx.fillText(s.t.name, lx + 17, 14); lx += ctx.measureText(s.t.name).width + 36;
+      if (lx > X1 - 60) break;
+    }
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(X0, Y0 - 2, X1 - X0, Y1 - Y0 + 2); ctx.clip();
+  for (const s of series) {
+    const col = colorOf(S.files.find(f => f.id === s.t.id));
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    s.ys.forEach((y, i) => { const x = X(s.xs[i] + (cum ? 0 : s.w / 2)); if (i) ctx.lineTo(x, Y(y)); else ctx.moveTo(x, Y(y)); });
+    ctx.stroke();
+  }
+  ctx.restore();
+  distGeo = { X0, X1, Y0, Y1, X, Y, series, xmax, cum };
+}
+function renderGC() {
+  const pane = $('#pGC');
+  const sel = $('#gcTrack');
+  const ts = visTracks();
+  const prev = S.gcTrack;
+  sel.textContent = '';
+  for (const t of ts) { const o = document.createElement('option'); o.value = t.id; o.textContent = t.name; sel.append(o); }
+  if (ts.some(t => t.id === prev)) sel.value = prev; else if (ts.length) { S.gcTrack = ts[0].id; sel.value = ts[0].id; }
+  if (!pane.classList.contains('act')) return;
+  const msg = $('#gcMsg');
+  const { ctx, W, H: Hh } = paneCanvas('#gcCv');
+  ctx.fillStyle = TH.surface; ctx.fillRect(0, 0, W, Hh);
+  gcGeo = null;
+  if (!S.ref || !S.data || !S.data.gc) {
+    msg.style.display = 'block'; $('#gcCv').style.display = 'none';
+    msg.textContent = !S.ref ? '加载参考基因组（右上角「参考基因组」）并在「显示」中打开 GC 轨道后，这里会显示每个点的 GC 含量与平均深度的散点图（GC-depth），可用于检查 GC 偏好和污染。'
+      : '在「显示」菜单中勾选「显示 GC 含量轨道」。';
+    return;
+  }
+  msg.style.display = 'none'; $('#gcCv').style.display = 'block';
+  const t = ts.find(x => x.id === S.gcTrack); if (!t) return;
+  const col = colorOf(S.files.find(f => f.id === t.id));
+  const pts = [];
+  S.data.segs.forEach((ds, k) => {
+    const gc = S.data.gc[k], ts2 = t.segs[k]; if (!gc || !ts2) return;
+    for (let i = 0; i < ds.n; i++) if (gc[i] >= 0) pts.push([gc[i], ts2.mean[i], k, i]);
+  });
+  const ys = pts.map(p => p[1]).sort((a, b) => a - b);
+  const ymax = ys.length ? Math.max(1, ys[Math.floor(ys.length * 0.995)] * 1.3) : 1;
+  const { ticks, top } = yTicks(ymax);
+  const X0 = 56, X1 = W - 20, Y0 = 34, Y1 = Hh - 30;
+  const X = v => X0 + v / 100 * (X1 - X0), Y = v => Y1 - clamp(v / top, 0, 1) * (Y1 - Y0);
+  ctx.font = '11px system-ui, sans-serif'; ctx.lineWidth = 1; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (const tv of ticks) { const y = Math.round(Y(tv)) + .5; ctx.strokeStyle = tv === 0 ? TH.axis : TH.grid; ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X1, y); ctx.stroke(); ctx.fillStyle = TH.ink2; ctx.fillText(fmtCompact(tv) + '×', X0 - 6, y); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let v = 0; v <= 100; v += 10) { const x = Math.round(X(v)) + .5; ctx.strokeStyle = TH.axis; ctx.beginPath(); ctx.moveTo(x, Y1); ctx.lineTo(x, Y1 + 4); ctx.stroke(); ctx.fillStyle = TH.ink2; ctx.fillText(v + '%', x, Y1 + 6); }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = TH.ink; ctx.font = '600 12px system-ui, sans-serif';
+  ctx.fillText(`GC 含量 vs 平均深度（每个点 = ${fmtBp(S.data.segs[0].unit)}）`, X0, 14);
+  ctx.save(); ctx.beginPath(); ctx.rect(X0, Y0 - 3, X1 - X0, Y1 - Y0 + 6); ctx.clip();
+  ctx.fillStyle = hexA(col, pts.length > 3000 ? 0.35 : 0.6);
+  for (const p of pts) { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 2.5, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+  gcGeo = { X, Y, pts, col, t, X0, X1, Y0, Y1 };
+}
+function setupPaneHover() {
+  const dc = $('#distCv'), gc = $('#gcCv');
+  dc.addEventListener('pointermove', e => {
+    const tip = $('#tip');
+    if (!distGeo) return;
+    const { X0, X1, series, xmax, cum } = distGeo;
+    if (e.offsetX < X0 || e.offsetX > X1) { tip.style.display = 'none'; renderDist(); return; }
+    renderDist();
+    const ctx = $('#distCv').getContext('2d');
+    const xv = (e.offsetX - X0) / (X1 - X0) * xmax;
+    tip.textContent = '';
+    const head = document.createElement('div'); head.className = 't-head';
+    const s0 = series[0], i0 = clamp(Math.floor(xv / s0.w), 0, s0.ys.length - 1);
+    head.textContent = cum ? `深度 ≥ ${fmtInt(i0 * s0.w)}×` : (s0.w > 1 ? `深度 ${fmtInt(i0 * s0.w)}–${fmtInt(i0 * s0.w + s0.w - 1)}×` : `深度 ${fmtInt(i0)}×`);
+    tip.append(head);
+    const xline = Math.round(distGeo.X(i0 * s0.w + (cum ? 0 : s0.w / 2))) + .5;
+    ctx.strokeStyle = TH.ink2; ctx.globalAlpha = .6; ctx.beginPath(); ctx.moveTo(xline, distGeo.Y0); ctx.lineTo(xline, distGeo.Y1); ctx.stroke(); ctx.globalAlpha = 1;
+    for (const s of series) {
+      const i = clamp(Math.floor(xv / s.w), 0, s.ys.length - 1);
+      const col = colorOf(S.files.find(f => f.id === s.t.id));
+      const row = document.createElement('div'); row.className = 'row';
+      const lk = document.createElement('span'); lk.className = 'lk'; lk.style.background = col;
+      const b = document.createElement('b'); b.textContent = s.ys[i].toFixed(2) + '%';
+      const nm = document.createElement('span'); nm.textContent = s.t.name;
+      row.append(lk, b, nm); tip.append(row);
+    }
+    placeTip(e);
+  });
+  dc.addEventListener('pointerleave', () => { $('#tip').style.display = 'none'; renderDist(); });
+  gc.addEventListener('pointermove', e => {
+    const tip = $('#tip');
+    if (!gcGeo || !gcGeo.pts.length) return;
+    let best = null, bd = 24 * 24;
+    for (const p of gcGeo.pts) { const dx = gcGeo.X(p[0]) - e.offsetX, dy = gcGeo.Y(p[1]) - e.offsetY, dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; best = p; } }
+    renderGC();
+    if (!best) { tip.style.display = 'none'; return; }
+    const ctx = $('#gcCv').getContext('2d');
+    const x = gcGeo.X(best[0]), y = gcGeo.Y(best[1]);
+    ctx.fillStyle = TH.surface; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = gcGeo.col; ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+    const ds = S.data.segs[best[2]], [a, b] = unitRange(ds, best[3]);
+    tip.textContent = '';
+    const head = document.createElement('div'); head.className = 't-head'; head.textContent = `${ds.chrom}:${fmtInt(a + 1)}-${fmtInt(b)}`;
+    const row = document.createElement('div'); row.className = 'row';
+    const bv = document.createElement('b'); bv.textContent = fmtDepth(best[1]) + '×';
+    const nm = document.createElement('span'); nm.textContent = `GC ${best[0].toFixed(1)}%`;
+    row.append(bv, nm); tip.append(head, row); placeTip(e);
+  });
+  gc.addEventListener('pointerleave', () => { $('#tip').style.display = 'none'; renderGC(); });
+  gc.addEventListener('click', () => {
+    // jump to the hovered point
+  });
+}
+function placeTipAt(x, y) {
+  const r = $('#overlay').getBoundingClientRect();
+  placeTip({ clientX: r.left + x, clientY: r.top + y });
+}
+function placeTip(e) {
+  const tip = $('#tip');
+  tip.style.display = 'block';
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let x = e.clientX + 16, y = e.clientY + 12;
+  if (x + tw > innerWidth - 8) x = e.clientX - tw - 16;
+  if (y + th > innerHeight - 8) y = innerHeight - th - 8;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+
+// ------------------------------------------------------------ SVG recorder (subset of the canvas 2D API)
+class SvgCtx {
+  constructor(w, h) {
+    this.w = w; this.h = h; this.out = []; this.defs = []; this.d = ''; this.stack = []; this.clipN = 0;
+    Object.assign(this, { fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, globalAlpha: 1, font: '11px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', lineJoin: 'miter', lineCap: 'butt', clipId: null });
+    this.mc = document.createElement('canvas').getContext('2d');
+  }
+  st() { return { fillStyle: this.fillStyle, strokeStyle: this.strokeStyle, lineWidth: this.lineWidth, globalAlpha: this.globalAlpha, font: this.font, textAlign: this.textAlign, textBaseline: this.textBaseline, clipId: this.clipId, lineJoin: this.lineJoin, lineCap: this.lineCap }; }
+  save() { this.stack.push(this.st()); }
+  restore() { const s = this.stack.pop(); if (s) Object.assign(this, s); }
+  setTransform() {} clearRect() {}
+  beginPath() { this.d = ''; }
+  n(v) { return Math.round(v * 100) / 100; }
+  moveTo(x, y) { this.d += `M${this.n(x)} ${this.n(y)}`; }
+  lineTo(x, y) { this.d += `L${this.n(x)} ${this.n(y)}`; }
+  quadraticCurveTo(cx, cy, x, y) { this.d += `Q${this.n(cx)} ${this.n(cy)} ${this.n(x)} ${this.n(y)}`; }
+  closePath() { this.d += 'Z'; }
+  rect(x, y, w, h) { this.d += `M${this.n(x)} ${this.n(y)}h${this.n(w)}v${this.n(h)}h${this.n(-w)}Z`; }
+  arc(x, y, r) { this.d += `M${this.n(x - r)} ${this.n(y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`; }
+  attrs() { return (this.globalAlpha < 1 ? ` opacity="${this.globalAlpha}"` : '') + (this.clipId ? ` clip-path="url(#${this.clipId})"` : ''); }
+  fill() { if (this.d) this.out.push(`<path d="${this.d}" fill="${this.fillStyle}"${this.attrs()}/>`); }
+  stroke() { if (this.d) this.out.push(`<path d="${this.d}" fill="none" stroke="${this.strokeStyle}" stroke-width="${this.lineWidth}" stroke-linejoin="${this.lineJoin}" stroke-linecap="${this.lineCap}"${this.attrs()}/>`); }
+  fillRect(x, y, w, h) { this.out.push(`<rect x="${this.n(x)}" y="${this.n(y)}" width="${this.n(w)}" height="${this.n(h)}" fill="${this.fillStyle}"${this.attrs()}/>`); }
+  clip() { const id = 'c' + (++this.clipN); this.defs.push(`<clipPath id="${id}"><path d="${this.d}"/></clipPath>`); this.clipId = id; }
+  measureText(t) { this.mc.font = this.font; return this.mc.measureText(t); }
+  fillText(t, x, y) {
+    const anchor = { left: 'start', start: 'start', center: 'middle', right: 'end', end: 'end' }[this.textAlign] || 'start';
+    const dy = { middle: '0.35em', top: '0.8em', hanging: '0.8em', alphabetic: '0', bottom: '-0.2em' }[this.textBaseline] || '0';
+    const m = /^(?:(\d+)\s+)?(\d+(?:\.\d+)?)px\s+(.*)$/.exec(this.font) || [];
+    const esc = String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    this.out.push(`<text x="${this.n(x)}" y="${this.n(y)}" dy="${dy}" text-anchor="${anchor}" font-size="${m[2] || 11}" ${m[1] ? `font-weight="${m[1]}"` : ''} font-family='${(m[3] || 'sans-serif').replace(/'/g, '"')}' fill="${this.fillStyle}"${this.attrs()}>${esc}</text>`);
+  }
+  toString() { return `<svg xmlns="http://www.w3.org/2000/svg" width="${this.w}" height="${this.h}" viewBox="0 0 ${this.w} ${this.h}"><defs>${this.defs.join('')}</defs>${this.out.join('\n')}</svg>`; }
+}
+
+// ------------------------------------------------------------ export
+function exportTitle() {
+  const v = S.view, d = S.data;
+  const f = S.filter;
+  const where = v.mode === 'genome' ? '全基因组' : `${v.chrom}:${fmtInt(v.start + 1)}-${fmtInt(v.end)}`;
+  if (d.compare) return `${where} · bin ${fmtBp(d.bin)} · 规则 A：${policyText(f)} · 规则 B：${policyText(S.cmp.filter)} · DepthTrace`;
+  return `${where} · bin ${fmtBp(d.bin)} · MAPQ≥${f.mapq} · 排除flag ${f.excl}${f.countDel ? ' · 计入缺失' : ''}${f.noOverlap ? ' · 去除配对重叠' : ''}${qualDesc(f)} · DepthTrace`;
+}
+function qualDesc(f) {
+  let s = '';
+  if (f.unique) s += ' · 唯一比对';
+  if (f.primary) s += ' · 最优比对';
+  if (f.minIdent > 0) s += ` · 一致度≥${fmtPct(f.minIdent)}%`;
+  if (f.minLen > 0) s += ` · 比对长度≥${fmtBp(f.minLen)}`;
+  if (f.minBaseQ > 0) s += ` · 碱基质量≥${f.minBaseQ}`;
+  return s;
+}
+function fmtPct(fr) { return String(+(fr * 100).toFixed(2)); }
+function baseName() {
+  const v = S.view;
+  return (v.mode === 'genome' ? 'genome' : `${v.chrom}_${v.start + 1}-${v.end}`).replace(/[^\w.\-]+/g, '_');
+}
+function download(href, name) {
+  const a = document.createElement('a'); a.href = href; if (name) a.download = name;
+  document.body.append(a); a.click(); a.remove();
+}
+// "10k", "1.5kb", "2,000" -> bp; '' -> 0; NaN when invalid
+function parseBpInput(t) {
+  t = String(t).trim().replace(/[,_\s]/g, '');
+  if (t === '') return 0;
+  const m = t.match(/^(\d+(?:\.\d+)?)(k|kb|m|mb|bp)?$/i);
+  if (!m) return NaN;
+  const v = Math.round(parseFloat(m[1]) * ({ k: 1e3, kb: 1e3, m: 1e6, mb: 1e6 }[(m[2] || '').toLowerCase()] || 1));
+  return v > 1e10 ? NaN : v;
+}
+// per-base depth of the exported figure: every base incl. 0, one column per sample
+let multiDlHint = false;
+function exportSiteText() {
+  const v = S.view;
+  if (v.mode === 'genome') { toast('全基因组视图不随图片导出逐碱基深度：请放大到具体区域，或用「导出 ▾」里的逐位点深度', true); return; }
+  const L2 = v.end - v.start;
+  if (L2 > 50e6 && !confirm(`同时导出 ${fmtBp(L2)} 的逐碱基深度会生成很大的文件（压缩后约 ${fmtSize(L2 * 2)}），确定继续吗？`)) return;
+  const q = { files: visibleFiles().map(f => f.id), mode: 'region', chrom: v.chrom, start: v.start, end: v.end, bin: 1, filter: S.filter,
+    format: 'siteall', gzip: $('#expGz').checked || L2 > 1e6, header: true, name: `depth_${baseName()}` };
+  setTimeout(() => download('/api/export?q=' + encodeURIComponent(JSON.stringify(q))), 400);
+  if (!multiDlHint) { multiDlHint = true; toast('图片和逐碱基深度分两个文件下载；浏览器如询问是否允许下载多个文件，请选择允许'); }
+}
+function doExport(kind) {
+  hidePops();
+  if (!S.data || !S.view) { toast('没有可导出的数据', true); return; }
+  const W = Math.max(900, $('#plotWrap').clientWidth);
+  const L = panelsLayout(W, Math.max(420, $('#plotWrap').clientHeight), Math.max(1, visTracks().length), !!(S.data.gc && S.disp.gc), annotPack(W));
+  L.H += 16;
+  if (kind === 'png') {
+    const cv = document.createElement('canvas'), sc = 2;
+    cv.width = W * sc; cv.height = L.H * sc;
+    const ctx = cv.getContext('2d'); ctx.scale(sc, sc);
+    drawPlot(ctx, W, L.H, { layout: L, title: exportTitle() });
+    cv.toBlob(b => download(URL.createObjectURL(b), `depth_${baseName()}.png`), 'image/png');
+    if (S.disp.siteWithImg) exportSiteText();
+  } else if (kind === 'svg') {
+    const ctx = new SvgCtx(W, L.H);
+    drawPlot(ctx, W, L.H, { layout: L, title: exportTitle() });
+    download(URL.createObjectURL(new Blob([ctx.toString()], { type: 'image/svg+xml' })), `depth_${baseName()}.svg`);
+    if (S.disp.siteWithImg) exportSiteText();
+  } else if (kind === 'stats') {
+    const ts = visTracks();
+    const thr = (ts[0] && ts[0].stats.thresholds || []).map(t => t.x);
+    const rows = [['sample', 'file', 'region', 'length', 'covered', 'total_depth', 'mean', 'median', 'p10', 'p90', 'min', 'max', 'sd', 'uniformity_pct', ...thr.map(x => `pct_ge_${x}x`), 'reads']];
+    const where = S.view.mode === 'genome' ? 'genome' : `${S.view.chrom}:${S.view.start + 1}-${S.view.end}`;
+    for (const t of ts) {
+      const s = t.stats, f = S.files.find(x => x.id === t.id);
+      rows.push([t.name, f.path, where, s.length, s.covered, s.total, s.mean.toFixed(4), s.median, s.p10, s.p90, s.min, s.max, s.sd.toFixed(4), s.uniformity.toFixed(4), ...s.thresholds.map(q => q.pct.toFixed(4)), s.reads]);
+    }
+    const csv = rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
+    download(URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })), `depth_stats_${baseName()}.csv`);
+  } else {
+    const files = visibleFiles();
+    const v = S.view;
+    const site = kind === 'site' || kind === 'siteall';
+    let bin = site ? 1 : S.data.bin, step = 0;
+    if (!site) { // window size and step (bedtools makewindows -w / -s)
+      const win = parseBpInput($('#expWin').value), st = parseBpInput($('#expStep').value);
+      if (isNaN(win) || isNaN(st) || win === 0 && $('#expWin').value.trim() !== '' || st === 0 && $('#expStep').value.trim() !== '') {
+        toast('窗口和步长请输入正整数（可写 10k），留空表示默认', true); return;
+      }
+      if (win) bin = win;
+      if (st && st !== bin) step = st;
+      if (step && bin / step > 100000) { toast(`步长太小：窗口 ${fmtBp(bin)} 时步长至少 ${fmtBp(Math.ceil(bin / 100000))}`, true); return; }
+      if (kind === 'bedgraph' && step && step < bin && files.length === 1) {
+        toast('bedGraph 的区间不能重叠：滑动窗口请导出「窗口统计」格式', true); return;
+      }
+    }
+    const L2 = v.mode === 'genome' ? refs().reduce((a, r) => a + r.len, 0) : v.end - v.start;
+    if (!site && L2 / (step || bin) > 5e6 && !confirm(`将输出约 ${fmtInt(Math.round(L2 / (step || bin)))} 个窗口，文件会很大，确定继续吗？`)) return;
+    if ((kind === 'site' || kind === 'siteall') && L2 > 50e6 && !confirm(`逐位点导出 ${fmtBp(L2)} 会生成很大的文件（约 ${fmtSize(L2 * 18)}），确定继续吗？\n建议先放大到较小区域，或使用命令行 depthtrace depth -a。`)) return;
+    const q = { files: files.map(f => f.id), mode: v.mode, chrom: v.chrom || '', start: v.start || 0, end: v.end || 0, bin, step, filter: S.filter, format: kind,
+      gzip: $('#expGz').checked, gc: S.disp.gc && !!S.ref };
+    download('/api/export?q=' + encodeURIComponent(JSON.stringify(q)));
+    toast('已开始下载（完整分辨率数据，大区域需要一些时间）');
+  }
+}
+
+// ------------------------------------------------------------ file browser
+const FB = { dir: '', sel: new Set(), kind: 'bam', onOk: null };
+async function openBrowser(kind, onOk) {
+  FB.kind = kind; FB.onOk = onOk; FB.sel.clear();
+  $('#fbTitle').textContent = kind === 'fasta' ? '选择参考基因组 FASTA' : kind === 'annot' ? '选择基因注释（GFF3 / GTF / BED，可为 .gz）' : '打开 BAM 文件';
+  $('#fbModal').classList.add('show');
+  const roots = (S.info && S.info.roots) || [];
+  const rs = $('#fbRoots');
+  rs.style.display = roots.length > 1 ? '' : 'none';
+  rs.textContent = '';
+  for (const r of roots) { const o = document.createElement('option'); o.value = r; o.textContent = r; rs.append(o); }
+  await fbList(S.lastDir || (S.info && S.info.startDir) || '');
+}
+async function fbList(dir) {
+  try {
+    const r = await api(`/api/ls?dir=${encodeURIComponent(dir)}&kind=${FB.kind}${$('#fbAll').checked ? '&all=1' : ''}`);
+    FB.dir = r.dir; FB.parent = r.parent; FB.sel.clear();
+    $('#fbPath').value = r.dir;
+    const tb = $('#fbList'); tb.textContent = '';
+    if (!r.entries.length) { const tr = tb.insertRow(); const td = tr.insertCell(); td.className = 'n muted'; td.textContent = FB.kind === 'fasta' ? '此目录下没有 FASTA 文件' : FB.kind === 'annot' ? '此目录下没有 GFF3 / GTF / BED 文件' : '此目录下没有 BAM 文件'; }
+    for (const e of r.entries) {
+      const tr = tb.insertRow();
+      const n = tr.insertCell(); n.className = 'n';
+      const ic = document.createElement('span'); ic.className = 'ico'; ic.textContent = e.dir ? '▸' : e.kind === 'bam' ? '◆' : '·';
+      n.append(ic, document.createTextNode(e.name));
+      if (e.kind === 'bam') { const b = document.createElement('span'); b.className = 'badge' + (e.index ? '' : ' warn'); b.style.marginLeft = '8px'; b.textContent = e.index ? '已索引' : '无索引'; n.append(b); }
+      if (e.kind === 'unsupported') { const b = document.createElement('span'); b.className = 'badge'; b.style.marginLeft = '8px'; b.textContent = '需转为 BAM'; n.append(b); }
+      const s = tr.insertCell(); s.className = 's'; s.textContent = e.dir ? '' : fmtSize(e.size);
+      const d = tr.insertCell(); d.className = 'd'; d.textContent = new Date(e.mtime * 1000).toLocaleString('zh-CN', { hour12: false });
+      const full = r.dir.replace(/[\\/]$/, '') + (S.info ? S.info.sep : '/') + e.name;
+      tr.onclick = ev => {
+        if (e.dir) return;
+        if (FB.kind !== 'bam' || !(ev.ctrlKey || ev.metaKey || ev.shiftKey)) { FB.sel.clear(); $$('#fbList tr').forEach(x => x.classList.remove('sel')); }
+        if (FB.sel.has(full)) { FB.sel.delete(full); tr.classList.remove('sel'); } else { FB.sel.add(full); tr.classList.add('sel'); }
+        fbUpdate();
+      };
+      tr.ondblclick = () => { if (e.dir) fbList(full); else { FB.sel.clear(); FB.sel.add(full); fbOk(); } };
+    }
+    fbUpdate();
+  } catch (e) { toast(e.message, true); }
+}
+function fbUpdate() {
+  $('#fbOk').disabled = !FB.sel.size;
+  $('#fbSel').textContent = FB.sel.size > 1 ? `已选 ${FB.sel.size} 个（Ctrl/⌘ 多选）` : FB.sel.size ? '' : (FB.kind === 'bam' ? 'Ctrl/⌘+单击可多选' : '');
+}
+function fbOk() {
+  const sel = [...FB.sel];
+  $('#fbModal').classList.remove('show');
+  S.lastDir = FB.dir; save();
+  if (sel.length && FB.onOk) FB.onOk(sel);
+}
+
+// ------------------------------------------------------------ popovers & controls
+function hidePops() { $$('.pop').forEach(p => p.classList.remove('show')); }
+function togglePop(id, btn) {
+  const p = $(id), show = !p.classList.contains('show');
+  hidePops();
+  if (!show) return;
+  p.classList.add('show');
+  const r = btn.getBoundingClientRect();
+  const w = p.offsetWidth;
+  p.style.top = (r.bottom + 6) + 'px';
+  p.style.left = clamp(r.right - w, 8, innerWidth - w - 8) + 'px';
+}
+function segBind(id, get, set) {
+  const seg = $(id);
+  const sync = () => $$('button', seg).forEach(b => b.classList.toggle('on', b.dataset.v === get()));
+  seg.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; set(b.dataset.v); sync(); save(); });
+  sync();
+  return sync;
+}
+const FLAGS = [[0x4, '未比对 (0x4)'], [0x100, '次要比对 secondary (0x100)'], [0x200, 'QC 失败 (0x200)'], [0x400, 'PCR/光学重复 (0x400)'], [0x800, '补充比对 supplementary (0x800)'],
+  [0x1, '配对 paired (0x1)'], [0x2, '正确配对 proper pair (0x2)'], [0x8, '配对 read 未比对 (0x8)'], [0x10, '反向链 (0x10)']];
+function alnMode() { const f = S.filter; return f.unique ? (f.primary ? 'both' : 'unique') : (f.primary ? 'primary' : 'all'); }
+function setAlnMode(v) { S.filter.unique = v === 'unique' || v === 'both'; S.filter.primary = v === 'primary' || v === 'both'; }
+function syncFilterUI() {
+  const f = S.filter;
+  $('#mapq').value = f.mapq; $('#excl').value = f.excl; $('#incl').value = f.incl;
+  $('#countDel').checked = f.countDel; $('#noOverlap').checked = f.noOverlap;
+  $('#alnSel').value = alnMode();
+  $$('#alnSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === alnMode()));
+  $('#minIdent').value = fmtPct(f.minIdent || 0); $('#minLen').value = f.minLen || 0;
+  // secondary / supplementary are excluded by the alignment type regardless of -x
+  const forced = (f.primary ? 0x900 : 0) | (f.unique ? 0x100 : 0);
+  $$('#flagList input').forEach(i => {
+    const b = +i.value;
+    i.checked = ((f.excl | forced) & b) !== 0; i.disabled = (forced & b) !== 0;
+    i.parentNode.classList.toggle('forced', i.disabled);
+    i.parentNode.title = i.disabled ? '已由「' + (f.primary ? '最优比对' : '唯一比对') + '」排除' : '';
+  });
+  $('#mq255Sel').value = f.mapq255Drop ? 'drop' : 'keep'; $('#noIdSel').value = f.noIdentDrop ? 'drop' : 'keep';
+  $('#minBQ').value = f.minBaseQ || 0; $('#noQualSel').value = f.noQualDrop ? 'drop' : 'keep';
+  $('#flagBtn').classList.toggle('on', f.countDel || f.noOverlap || f.incl !== 0 || f.excl !== 1796 || f.minIdent > 0 || f.minLen > 0 || f.mapq255Drop || f.noIdentDrop || f.minBaseQ > 0 || f.noQualDrop);
+  if ($('#cmpANote')) $('#cmpANote').textContent = 'A：' + policyText(f);
+}
+function setupControls() {
+  $('#addBtn').onclick = $('#emptyAdd').onclick = () => openBrowser('bam', paths => openPaths(paths));
+  $('#pathIn').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) { openPaths(e.target.value.split(/[\n;]+/).map(s => s.trim()).filter(Boolean)); e.target.value = ''; } });
+  $('#refBtn').onclick = () => openBrowser('fasta', async ([p]) => {
+    try { const r = await api('/api/ref', { path: p }); S.ref = r.ref; S.disp.gc = true; $('#gcOn').checked = true; $('#refBtn').classList.add('on'); $('#refBtn').title = '参考基因组：' + r.ref; toast(`已加载参考基因组（${r.seqs} 条序列）`); requestData(); }
+    catch (e) { toast('加载参考基因组失败：' + e.message, true); }
+  });
+  $('#annotBtn').onclick = () => openBrowser('annot', async ([p]) => {
+    try {
+      const { job } = await api('/api/annot', { path: p });
+      $('#annotBtn').textContent = '基因注释 …';
+      const j = await waitJob(job, q => { $('#annotBtn').textContent = `基因注释 ${Math.round(q.progress * 100)}%`; });
+      setAnnot(j.result);
+      toast(`已加载注释：${fmtInt(j.result.genes)} 个基因、${fmtInt(j.result.transcripts)} 个转录本（${j.result.format}）` +
+        (j.result.matched === 0 ? '\n注意：注释中的染色体名与 BAM 都对不上' : ''), j.result.matched === 0);
+      S.genes = null; ensureGenes(true); renderBottom();
+    } catch (e) { toast('加载注释失败：' + e.message, true); }
+    finally { $('#annotBtn').textContent = '基因注释'; }
+  });
+  $('#fbUp').onclick = () => FB.parent && fbList(FB.parent);
+  $('#fbHome').onclick = () => fbList((S.info && S.info.home) || '');
+  $('#fbGo').onclick = () => fbList($('#fbPath').value);
+  $('#fbPath').addEventListener('keydown', e => { if (e.key === 'Enter') fbList(e.target.value); });
+  $('#fbRoots').onchange = e => fbList(e.target.value);
+  $('#fbAll').onchange = () => fbList(FB.dir);
+  $('#fbCancel').onclick = () => $('#fbModal').classList.remove('show');
+  $('#fbOk').onclick = fbOk;
+  $('#fbModal').addEventListener('click', e => { if (e.target.id === 'fbModal') $('#fbModal').classList.remove('show'); });
+
+  // locus + autocomplete
+  const loc = $('#locus'), ac = $('#ac');
+  let acSel = -1, acActs = [], acGeneQ = '';
+  const acHide = () => { ac.style.display = 'none'; acSel = -1; };
+  const acPlace = () => { const rr = loc.getBoundingClientRect(); ac.style.left = rr.left + 'px'; ac.style.top = (rr.bottom + 4) + 'px'; ac.style.display = 'block'; };
+  const acItem = (label, right, act) => {
+    const d = document.createElement('div'); d.dataset.k = acActs.length;
+    const n = document.createElement('b'); n.style.fontWeight = '500'; n.textContent = label;
+    const s2 = document.createElement('span'); s2.textContent = right;
+    d.append(n, s2);
+    d.onmousedown = e => { e.preventDefault(); acHide(); act(); loc.blur(); };
+    acActs.push(act); ac.append(d);
+  };
+  const acSec = t => { const d = document.createElement('div'); d.className = 'sec'; d.textContent = t; ac.append(d); };
+  const geneSuggest = debounce(async q => {
+    if (!S.annot || q.length < 2) return;
+    acGeneQ = q;
+    try {
+      const r = await api(`/api/genesearch?q=${encodeURIComponent(q)}&limit=12`);
+      if (acGeneQ !== q || document.activeElement !== loc || loc.value.trim().toLowerCase() !== q) return;
+      if (!r.genes || !r.genes.length) return;
+      acSec('基因');
+      for (const g of r.genes) acItem(g.name, `${g.chrom}:${fmtInt(g.s + 1)}-${fmtInt(g.e)}`, () => gotoGene(g));
+      acPlace();
+    } catch (e) { /* ignore */ }
+  }, 160);
+  const acShow = () => {
+    const q = loc.value.trim().toLowerCase();
+    const rs = refs();
+    acActs = []; acSel = -1; ac.textContent = '';
+    if (!rs.length || q.includes(':')) return acHide();
+    const qq = q;
+    const chroms = (qq ? rs.filter(r => r.name.toLowerCase().includes(qq)).sort((a, b) => (a.name.toLowerCase().startsWith(qq) ? 0 : 1) - (b.name.toLowerCase().startsWith(qq) ? 0 : 1)) : rs).slice(0, qq ? 20 : 60);
+    if (!qq) acItem('全基因组', `${rs.length} 条序列`, () => setView({ mode: 'genome' }));
+    if (chroms.length && S.annot && qq) acSec('染色体');
+    for (const r of chroms) acItem(r.name, fmtBp(r.len) + (r.mapped ? ` · ${fmtCompact(r.mapped)} reads` : ''), () => setView({ mode: 'region', chrom: r.name, start: 0, end: r.len }));
+    if (acActs.length) acPlace(); else acHide();
+    if (S.annot && qq.length >= 2) geneSuggest(qq);
+  };
+  loc.addEventListener('focus', () => { loc.select(); acShow(); });
+  loc.addEventListener('input', acShow);
+  loc.addEventListener('blur', () => setTimeout(acHide, 120));
+  loc.addEventListener('keydown', e => {
+    const items = $$('div[data-k]', ac);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!items.length) return;
+      e.preventDefault();
+      acSel = clamp(acSel + (e.key === 'ArrowDown' ? 1 : -1), 0, items.length - 1);
+      items.forEach((x, i) => x.classList.toggle('sel', i === acSel));
+      items[acSel].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (acSel >= 0 && ac.style.display === 'block') { const act = acActs[+items[acSel].dataset.k]; acHide(); act(); loc.blur(); return; }
+      go();
+    } else if (e.key === 'Escape') { acHide(); updateLocus(); loc.blur(); }
+  });
+  const go = async () => {
+    const v = parseLocus(loc.value);
+    acHide();
+    if (!v) return;
+    if (v.err) {
+      if (S.annot && !loc.value.includes(':')) {
+        try {
+          const r = await api(`/api/genesearch?q=${encodeURIComponent(loc.value.trim())}&limit=1`);
+          if (r.genes && r.genes.length) { gotoGene(r.genes[0]); loc.blur(); return; }
+        } catch (e) { /* fall through */ }
+        toast(`找不到染色体或基因 ${loc.value.trim()}`, true); return;
+      }
+      toast(v.err, true); return;
+    }
+    setView(v); loc.blur();
+  };
+  $('#goBtn').onclick = go;
+  $('#leftBtn').onclick = () => pan(-0.5);
+  $('#rightBtn').onclick = () => pan(0.5);
+  $('#inBtn').onclick = () => zoom(0.5);
+  $('#outBtn').onclick = () => zoom(2);
+  $('#chromBtn').onclick = () => {
+    const v = S.view, r = v && v.mode === 'region' ? refByName(v.chrom) : (refs().find(x => x.mapped > 0) || refs()[0]);
+    if (r) setView({ mode: 'region', chrom: r.name, start: 0, end: r.len });
+  };
+  $('#genomeBtn').onclick = () => setView({ mode: 'genome' });
+  $('#backBtn').onclick = back;
+
+  // bin
+  const binUI = () => {
+    const ae = document.activeElement;
+    if (ae && (ae.id === 'binVal' || ae.id === 'binUnit')) return; // do not overwrite while the user is editing
+    const v = S.bin.auto && S.data ? S.data.bin : S.bin.value;
+    const u = v % 1e6 === 0 && v >= 1e6 ? 1e6 : v % 1e3 === 0 && v >= 1e3 ? 1e3 : 1;
+    $('#binUnit').value = String(u); $('#binVal').value = String(v / u);
+    $('#binAuto').checked = S.bin.auto;
+    $('#binVal').disabled = $('#binUnit').disabled = S.bin.auto;
+  };
+  window.__binUI = binUI;
+  binUI();
+  const binChanged = () => {
+    const n = parseFloat($('#binVal').value);
+    if (!(n > 0)) { toast('bin 必须是正数', true); binUI(); return; }
+    S.bin.value = Math.max(1, Math.round(n * +$('#binUnit').value));
+    S.bin.auto = $('#binAuto').checked; binUI(); save(); requestData();
+  };
+  $('#binVal').addEventListener('change', binChanged);
+  $('#binVal').addEventListener('keydown', e => e.key === 'Enter' && binChanged());
+  $('#binUnit').addEventListener('change', binChanged);
+  $('#binAuto').addEventListener('change', () => {
+    if (!$('#binAuto').checked && S.data) S.bin.value = S.data.bin;
+    S.bin.auto = $('#binAuto').checked; binUI(); save(); requestData();
+  });
+
+  // filters
+  const fl = $('#flagList');
+  for (const [bit, label] of FLAGS) {
+    const l = document.createElement('label'); const i = document.createElement('input'); i.type = 'checkbox'; i.value = bit;
+    i.onchange = () => { S.filter.excl = i.checked ? S.filter.excl | bit : S.filter.excl & ~bit; syncFilterUI(); save(); requestDataSoon(); };
+    l.append(i, document.createTextNode(label)); fl.append(l);
+  }
+  const intField = (id, key, maxv) => $(id).addEventListener('change', e => {
+    const n = parseInt(e.target.value, 10);
+    if (isNaN(n) || n < 0 || n > maxv) { toast('请输入 0–' + maxv + ' 的整数', true); syncFilterUI(); return; }
+    S.filter[key] = n; syncFilterUI(); save(); requestData();
+  });
+  intField('#mapq', 'mapq', 255); intField('#excl', 'excl', 65535); intField('#incl', 'incl', 65535);
+  $('#countDel').onchange = e => { S.filter.countDel = e.target.checked; syncFilterUI(); save(); requestDataSoon(); };
+  $('#noOverlap').onchange = e => { S.filter.noOverlap = e.target.checked; syncFilterUI(); save(); requestDataSoon(); };
+  $('#alnSel').onchange = e => { setAlnMode(e.target.value); syncFilterUI(); save(); requestData(); };
+  $('#alnSeg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || b.dataset.v === alnMode()) return;
+    setAlnMode(b.dataset.v); syncFilterUI(); save(); requestData();
+  });
+  $('#minIdent').addEventListener('change', e => {
+    let v = parseFloat(String(e.target.value).replace('%', ''));
+    if (e.target.value.trim() === '') v = 0;
+    if (isNaN(v) || v < 0 || v > 100) { toast('一致度请输入 0–100（%）', true); syncFilterUI(); return; }
+    if (v > 0 && v <= 1) v *= 100; // 0.9 means 90 %
+    S.filter.minIdent = Math.round(v * 100) / 10000; syncFilterUI(); save(); requestData();
+  });
+  $('#minLen').addEventListener('change', e => {
+    const v = parseBpInput(e.target.value);
+    if (isNaN(v) || v > 1e9) { toast('比对长度请输入非负整数（可写 1k）', true); syncFilterUI(); return; }
+    S.filter.minLen = v; syncFilterUI(); save(); requestData();
+  });
+  syncFilterUI();
+  $('#flagBtn').onclick = e => togglePop('#flagPop', e.currentTarget);
+  $('#mq255Sel').onchange = e => { S.filter.mapq255Drop = e.target.value === 'drop'; syncFilterUI(); save(); requestData(); };
+  $('#noIdSel').onchange = e => { S.filter.noIdentDrop = e.target.value === 'drop'; syncFilterUI(); save(); requestData(); };
+  $('#noQualSel').onchange = e => { S.filter.noQualDrop = e.target.value === 'drop'; syncFilterUI(); save(); requestData(); };
+  $('#minBQ').addEventListener('change', e => {
+    const v = Math.round(+String(e.target.value).trim() || 0);
+    if (!Number.isFinite(v) || v < 0 || v > 93) { toast('碱基质量请输入 0–93 的整数', true); syncFilterUI(); return; }
+    S.filter.minBaseQ = v; syncFilterUI(); save(); requestData();
+  });
+  setupCompare();
+  $('#stThr').onclick = e => { syncThrPop(); togglePop('#thrPop', e.currentTarget); $('#thrIn').focus(); $('#thrIn').select(); };
+  $('#thrIn').addEventListener('change', e => {
+    const v = Number(String(e.target.value).trim());
+    if (!Number.isInteger(v) || v < 1) { toast('线程数请输入正整数', true); syncThrPop(); return; }
+    setThreads(v);
+  });
+  $('#thrIn').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+  $('#thrAll').onclick = () => setThreads(0);
+
+  // display
+  $('#dispBtn').onclick = e => togglePop('#dispPop', e.currentTarget);
+  const syncStyle = () => {
+    $$('#styleTiles button').forEach(b => b.classList.toggle('on', b.dataset.v === S.disp.style));
+    $('#styleSel').value = S.disp.style;
+  };
+  const setStyle = v => { S.disp.style = v; syncStyle(); save(); draw(); };
+  $('#styleTiles').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setStyle(b.dataset.v); });
+  $('#styleSel').addEventListener('change', e => setStyle(e.target.value));
+  syncStyle();
+  const slider = (id, key, auto, fmt) => {
+    const r = $(id), v = $(id + 'v');
+    const sync = () => { r.value = S.disp[key] > 0 ? S.disp[key] : auto; v.textContent = S.disp[key] > 0 ? fmt(S.disp[key]) : '自动'; };
+    r.addEventListener('input', () => { S.disp[key] = +r.value; sync(); draw(); });
+    r.addEventListener('change', save);
+    v.addEventListener('click', () => { S.disp[key] = 0; sync(); draw(); save(); });
+    sync();
+  };
+  slider('#lineW', 'lineW', 2, x => x + ' px');
+  slider('#ptR', 'ptR', 2.5, x => x + ' px');
+  slider('#opac', 'opacity', 0.8, x => Math.round(x * 100) + '%');
+  $('#smooth').value = String(S.disp.smooth || 0);
+  $('#smooth').addEventListener('change', e => { S.disp.smooth = +e.target.value; save(); draw(); });
+  $('#resetColors').onclick = () => { S.colors = {}; S.files.forEach(f => delete f.color); save(); renderFiles(); draw(); renderBottom(); };
+  segBind('#layoutSeg', () => S.disp.layout, v => { S.disp.layout = v; draw(); });
+  segBind('#yModeSeg', () => S.disp.ymode, v => { S.disp.ymode = v; draw(); });
+  segBind('#yScaleSeg', () => S.disp.yscale, v => { S.disp.yscale = v; draw(); });
+  segBind('#envSeg', () => S.disp.env, v => { S.disp.env = v; draw(); });
+  segBind('#distSeg', () => S.distMode, v => { S.distMode = v; renderDist(); });
+  segBind('#themeSeg', () => S.theme, v => { S.theme = v; applyTheme(); });
+  $('#yFixed').value = S.disp.yfixed;
+  $('#yFixed').addEventListener('change', e => { const n = parseFloat(e.target.value); if (n > 0) { S.disp.yfixed = n; S.disp.ymode = 'fixed'; $$('#yModeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === 'fixed')); save(); draw(); } });
+  const th = $('#trackH');
+  th.value = S.disp.trackH || 70; $('#trackHv').textContent = S.disp.trackH ? S.disp.trackH + ' px' : '自动';
+  th.addEventListener('input', () => { S.disp.trackH = +th.value; $('#trackHv').textContent = th.value + ' px'; draw(); save(); });
+  $('#trackHv').onclick = () => { S.disp.trackH = 0; $('#trackHv').textContent = '自动'; draw(); save(); };
+  $('#trackHv').style.cursor = 'pointer'; $('#trackHv').title = '单击恢复自动';
+  $('#meanLine').checked = S.disp.meanLine;
+  $('#meanLine').onchange = e => { S.disp.meanLine = e.target.checked; save(); draw(); };
+  $('#gcOn').checked = S.disp.gc;
+  $('#gcOn').onchange = e => {
+    S.disp.gc = e.target.checked; save();
+    if (S.disp.gc && !S.ref) { toast('请先点击右上角「参考基因组」加载 FASTA'); }
+    if (S.disp.gc && S.data && !S.data.gc) requestData(); else { draw(); renderBottom(); }
+  };
+
+  // export
+  $('#expBtn').onclick = e => togglePop('#expPop', e.currentTarget);
+  $('#expPop').addEventListener('click', e => { const b = e.target.closest('button[data-x]'); if (b) doExport(b.dataset.x); });
+  $('#expSiteImg').checked = S.disp.siteWithImg;
+  $('#expSiteImg').onchange = e => { S.disp.siteWithImg = e.target.checked; save(); };
+  $('#helpBtn').onclick = e => togglePop('#helpPop', e.currentTarget);
+  $('#quitBtn').onclick = async () => {
+    if (!confirm('退出 DepthTrace？正在进行的计算会中止。')) return;
+    try { await api('/api/quit', {}); } catch (e) { /* the process is already gone */ }
+    $('#byeModal').classList.add('show');
+  };
+  setInterval(() => { fetch('/api/ping').catch(() => {}); }, 30000); // keeps app-mode processes alive while the page is open
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.pop') && !e.target.closest('#flagBtn,#cmpBtn,#dispBtn,#expBtn,#helpBtn')) hidePops();
+  });
+
+  // bottom tabs + resize
+  $$('.tab').forEach(t => t.onclick = () => {
+    $$('.tab').forEach(x => x.classList.toggle('act', x === t));
+    $$('.pane').forEach(p => p.classList.toggle('act', p.id === t.dataset.pane));
+    $('#bottom').classList.remove('collapsed');
+    renderBottom();
+  });
+  $('#gcTrack').onchange = e => { S.gcTrack = e.target.value; renderGC(); };
+  segBind('#gsScope', () => S.gs.scope, v => { S.gs.scope = v; S.gs.key = ''; if (v === 'view') renderGenesPane(); else gsMsg('「全部基因」需要读取所有基因区域，点「计算」开始'); });
+  segBind('#gsFeat', () => S.gs.feature, v => { S.gs.feature = v; S.gs.key = ''; renderGenesPane(); });
+  segBind('#gsLevel', () => S.gs.level, v => { S.gs.level = v; S.gs.key = ''; renderGenesPane(); });
+  $('#gsRun').onclick = runGeneStats;
+  $('#gsFilter').addEventListener('input', debounce(e => { S.gs.filter = e.target.value; renderGeneTable(); }, 120));
+  $('#gsCsv').onclick = exportGeneCsv;
+  $('#collapseBtn').onclick = () => { $('#bottom').classList.toggle('collapsed'); $('#collapseBtn').textContent = $('#bottom').classList.contains('collapsed') ? '▴' : '▾'; onResize(); };
+  const rz = $('#resizer');
+  rz.addEventListener('pointerdown', e => {
+    const startY = e.clientY, h0 = $('#bottom').offsetHeight;
+    rz.setPointerCapture(e.pointerId);
+    const mv = ev => { $('#bottom').style.height = clamp(h0 - (ev.clientY - startY), 34, innerHeight * 0.7) + 'px'; $('#bottom').classList.remove('collapsed'); onResize(); };
+    const up = () => { rz.removeEventListener('pointermove', mv); rz.removeEventListener('pointerup', up); };
+    rz.addEventListener('pointermove', mv); rz.addEventListener('pointerup', up);
+  });
+
+  // keyboard
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('input,select,textarea')) return;
+    if (e.key === 'ArrowLeft') { pan(-0.25); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { pan(0.25); e.preventDefault(); }
+    else if (e.key === '+' || e.key === '=') zoom(0.5);
+    else if (e.key === '-' || e.key === '_') zoom(2);
+    else if (e.key === 'Backspace') { back(); e.preventDefault(); }
+    else if (e.key === 'Escape') { hidePops(); cancelJob(); H.sel = null; drawOverlay(); }
+  });
+}
+function back() { const v = S.history.pop(); if (v) setView(v, false); }
+
+let lastW = 0;
+const onResize = debounce(() => {
+  draw(); drawOverview(); renderBottom();
+  const w = $('#plotWrap').clientWidth;
+  if (S.bin.auto && Math.abs(w - lastW) > 80) { lastW = w; requestData(); }
+}, 120);
+
+// ------------------------------------------------------------ init
+async function init() {
+  const saved = load();
+  applyTheme();
+  setupControls(); setupPlotEvents(); setupOverview(); setupPaneHover();
+  new ResizeObserver(onResize).observe($('#plotWrap'));
+  lastW = $('#plotWrap').clientWidth;
+  try {
+    S.info = await api('/api/info');
+    $('#ver').textContent = 'v' + S.info.version;
+    // the thread count chosen on this page last time, unless DepthTrace was started with -t
+    if (S.disp.threads > 0 && !S.info.threadsFixed && S.disp.threads !== S.info.threads) {
+      try { S.info.threads = (await api('/api/threads', { threads: S.disp.threads })).threads; } catch (e) { /* keep default */ }
+    }
+    updateStatus();
+    S.ref = S.info.ref || '';
+    if (S.info.annot) setAnnot(S.info.annot);
+    if (S.ref) { $('#refBtn').classList.add('on'); $('#refBtn').title = '参考基因组：' + S.ref; }
+    const slots = (saved && saved.slots) || {};
+    for (const fi of S.info.files || []) addFileInfo(fi, slots[fi.path]);
+    renderFiles();
+    if (primary()) {
+      const v = saved && saved.view && (saved.view.mode === 'genome' || refByName(saved.view.chrom)) ? saved.view : null;
+      if (v) setView(v, false); else defaultView();
+    }
+  } catch (e) { setMsg(e.message, false, true); }
+  updateStatus();
+}
+init();
+window.__bd = { S, api, waitJob, exportTitle, applyTheme }; // handle for automated GUI tests
+})();
+</script>
+</body>
+</html>

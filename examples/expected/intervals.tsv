@@ -1,0 +1,2 @@
+#id	region_id	name	chrom	start	end	length	A_sum	B_sum	delta_sum	A_mean	B_mean	delta_mean	A_only_bases	B_only_bases	counting_bases	counting_deletion_bases	counting_quality_bases	counting_overlap_bases	counting_transfer_bases	A_cov1(%)	B_cov1(%)	A_median	B_median	A_p10	B_p10	A_p90	B_p90	A_max	B_max	lost_10	gained_10	lost_20	gained_20
+1	1	chrS:1-120000	chrS	0	120000	120000	3539978	3034561	505417	29.500	25.288	4.212	351747	0	153670	0	0	153670	0	98.33	88.83	30	27	22	0	38	35	52	50	11585	0	12988	0
