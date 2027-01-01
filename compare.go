@@ -223,7 +223,7 @@ func evalPolicy(a *cmpRead, f *Filter) recordEval {
 	}
 	if f.MinBaseQ > 0 && recQual(a.rec) == nil {
 		ev.noQual = true
-		if f.NoQualDrop {
+		if f.dropsNoQual(a.rec) {
 			ev.mask |= rBaseQualUnknown
 		}
 	}
@@ -231,11 +231,15 @@ func evalPolicy(a *cmpRead, f *Filter) recordEval {
 }
 
 // refBlocks appends the reference blocks a record covers under a policy.
+// Operations of no length, which some programs write, make no block.
 func refBlocks(dst []span, pos int64, cig []byte, countDel bool) ([]span, int64) {
 	x := pos
 	for i := 0; i+4 <= len(cig); i += 4 {
 		cv := le32(cig[i:])
 		l := int64(cv >> 4)
+		if l == 0 {
+			continue
+		}
 		switch cv & 15 {
 		case cMatch, cEqual, cDiff:
 		case cDel:
@@ -352,6 +356,15 @@ func spansMeet(sp []span, regs []Region) bool {
 	return false
 }
 
+// meets reports whether [s, e) overlaps the sorted, disjoint regions. The
+// input-identity digest and the read counts of a comparison both use it on
+// the exact union of the compared regions, never on the wider ranges that
+// are read together.
+func meets(regs []Region, s, e int64) bool {
+	k := firstRegion(regs, s)
+	return k < len(regs) && regs[k].Start < e
+}
+
 // clipTo appends the parts of the spans inside the sorted, disjoint regions.
 func clipTo(dst, sp []span, regs []Region) []span {
 	for _, x := range sp {
@@ -413,6 +426,17 @@ func (cw *cmpWorker) countingParts(pos int64, cig []byte, delDiff, qualDiff bool
 	}
 	put(sp[5], 1, ovCause)
 	put(sp[7], -1, ovCause)
+}
+
+// lenIn is the total length of spans inside the sorted, disjoint regions.
+func lenIn(sp []span, regs []Region) int64 {
+	var n int64
+	for _, x := range sp {
+		for k := firstRegion(regs, x.s); k < len(regs) && regs[k].Start < x.e; k++ {
+			n += min(x.e, regs[k].End) - max(x.s, regs[k].Start)
+		}
+	}
+	return n
 }
 
 // clippedLen is the total length of spans inside [s, e).
@@ -540,14 +564,27 @@ type CompareOpts struct {
 	// regions, in file order (input identity independent of the BGZF layout)
 	RecordDigest bool
 	recHash      hash.Hash
+	// CheckLE: B may only lose reads (sensitivity analysis); every position
+	// where D_B > D_A is counted in ExceedN and the first one kept in Exceed
+	CheckLE bool
+	// FlipOut receives the runs of constant threshold state of threshold k
+	// (index into Thresholds) in genome order, over the union of the regions;
+	// with FlipAll false only the runs whose state changes
+	FlipOut func(k int, r *flipRun) error
+	FlipAll bool
 
-	merged mergedSet // regions merged across gaps < 64 kb: the tasks
-	exact  mergedSet // the union of the regions: what is compared
-	regx   *intervalIndex
+	merged  mergedSet // regions merged across gaps < 64 kb: the tasks
+	exact   mergedSet // the union of the regions: what is compared
+	regx    *intervalIndex
+	overlap bool // some intervals overlap: the union is summed on its own
 
 	// results
 	RegionReasons []map[uint64]*reasonAcc // per region: records counted once per region
 	Reads         [2]int64                // eligible reads under A and B (counted once)
+	Union         cmpTotals               // every compared base once (regions may overlap or repeat)
+	Rows          cmpTotals               // the sum over the intervals, as given
+	ExceedN       int64                   // with CheckLE: positions where D_B > D_A
+	Exceed        *exceedAt               // the first of them
 	Intervals     []*cmpInterval
 	Evid          []string // rows, up to EvidLimit
 	EvidTotal     int64
@@ -555,6 +592,60 @@ type CompareOpts struct {
 	Outputs       []string
 	RecCount      int64  // with RecordDigest: records digested
 	RecSHA256     string // with RecordDigest: SHA-256 over their SHA-256s
+}
+
+// exceedAt is a position where B is deeper than A although B only drops reads.
+type exceedAt struct {
+	Tid  int
+	Pos  int64 // 0-based
+	A, B int32
+}
+
+// cmpTotals are sums over a set of bases. Length is the denominator of the
+// means and percentages: over the intervals as given (a base in two
+// intervals counts twice) or over their union (every base once).
+type cmpTotals struct {
+	N            int // intervals, or merged regions
+	Length       int64
+	SumA, SumB   uint64
+	CovA, CovB   int64
+	AOnly, BOnly int64
+	Lost, Gained []int64
+	Reasons      map[uint64]*reasonAcc // nil for the sum over intervals
+	Cnt          [nCauses]int64        // counting part by cause, net
+	Plus, Minus  int64                 // positions counted under A only, under B only
+}
+
+func (t *cmpTotals) counting() int64 { return t.Cnt[0] + t.Cnt[1] + t.Cnt[2] + t.Cnt[3] }
+
+// addReasons books the counting part and the gross contributions of a
+// reason map.
+func (t *cmpTotals) addReasons(m map[uint64]*reasonAcc) {
+	for c := range t.Cnt {
+		t.Cnt[c] += causeBases(m, 1<<c)
+	}
+	for k, a := range m {
+		if kind := int(k >> 32); kind == kindAOnly || kind == kindBOnly || kind == kindCounting {
+			t.Plus += a.plus
+			t.Minus += a.minus
+		}
+	}
+}
+
+func (t *cmpTotals) addInterval(iv *cmpInterval) {
+	t.N++
+	t.Length += iv.End - iv.Start
+	t.SumA += iv.sumA
+	t.SumB += iv.sumB
+	t.CovA += iv.covA
+	t.CovB += iv.covB
+	t.AOnly += iv.aOnly
+	t.BOnly += iv.bOnly
+	for k := range t.Lost {
+		t.Lost[k] += iv.lost[k]
+		t.Gained[k] += iv.gained[k]
+	}
+	t.addReasons(iv.reasons)
 }
 
 // cmpTask is a piece of a merged region.
@@ -569,7 +660,8 @@ type cmpTask struct {
 	share   []cacheRange
 	cbytes  int64
 	tiles   []*tile // instead of the chunks
-	bulk    bool    // see recordReader.bulk
+	proof   *proof
+	bulk    bool // see recordReader.bulk
 }
 
 type cmpOut struct {
@@ -586,6 +678,11 @@ type cmpOut struct {
 	undet    [2][3]int64 // identity, MAPQ 255, base qualities
 	recSum   []byte      // SHA-256 of each owned record in the regions (RecordDigest)
 	recN     int64
+	union    []ivPart    // parts of the union of overlapping regions
+	uniRsn   *ivReasons  // with several regions: differing records, once each
+	flips    [][]flipRun // per threshold
+	excN     int64       // CheckLE
+	exc      *exceedAt
 }
 
 // ivPart is one interval's share of a task.
@@ -593,6 +690,7 @@ type ivPart struct {
 	iv           *cmpInterval
 	sumA, sumB   uint64
 	covA, covB   int64
+	minA, minB   uint32
 	maxA, maxB   uint32
 	lost, gained []int64
 	aOnly, bOnly int64
@@ -603,6 +701,8 @@ type cmpWorker struct {
 	w                *worker
 	dA, dB, dAo, dBo []int32
 	dC, delta        []int32
+	hasAo, hasBo     bool // dAo, dBo, dC hold something else than zeros
+	hasC             bool
 	both             []int32 // of records that count the same under A and B
 	starts           mateStarts
 	op               [1]uint32
@@ -620,6 +720,7 @@ type cmpWorker struct {
 	hasMate          bool
 	key              []byte
 	vals             []uint32
+	pairs            []hiCount
 	rgSample         map[string]string
 	evidBuf          []byte
 	opts             *CompareOpts
@@ -688,27 +789,36 @@ func Compare(ctx context.Context, o *CompareOpts) error {
 		o.RegionReasons[i] = map[uint64]*reasonAcc{}
 	}
 	// tasks over merged regions (nearby regions share their blocks)
-	merged := mergeRegionsGap(o.Regions, 64<<10)
+	merged := mergeRegionsGap(o.Regions, regionGap(o.File))
 	o.merged, o.exact = mergedSet{}, mergedSet{}
 	for _, r := range merged {
 		o.merged[r.Tid] = append(o.merged[r.Tid], r)
 	}
+	nT = len(o.Thresholds)
+	o.Union = cmpTotals{Lost: make([]int64, nT), Gained: make([]int64, nT), Reasons: map[uint64]*reasonAcc{}}
+	o.Rows = cmpTotals{Lost: make([]int64, nT), Gained: make([]int64, nT)}
+	o.ExceedN, o.Exceed = 0, nil
 	for _, r := range mergeRegionsGap(o.Regions, 0) {
 		o.exact[r.Tid] = append(o.exact[r.Tid], r)
+		o.Union.N++
+		o.Union.Length += r.End - r.Start
 	}
+	var given int64
+	for _, r := range o.Regions {
+		given += r.End - r.Start
+	}
+	o.overlap = given != o.Union.Length
 	var total int64
 	for _, r := range merged {
 		total += r.End - r.Start
 	}
-	minT := int64(64 << 10)
-	if sp := int64(bf.SpanP99) * 16; sp > minT {
-		minT = min(sp, 4<<20)
-	}
-	T := taskSize(total, max(o.Window, 1), o.Threads, minT)
-	T = min(T, max(256<<10, minT)) // per-base buffers: 7 arrays per task, best in the L2 cache
+	lens := limitsFor(bf)
+	T := taskSize(total, max(o.Window, 1), o.Threads, lens)
+	T = min(T, max(256<<10, lens.least)) // per-base buffers: 7 arrays per task, best in the L2 cache
 	if o.Window > 0 && o.Window <= maxAlignedBin {
 		T = max(T/o.Window, 1) * o.Window
 	}
+	cut := newCutter(T, o.Window, total, o.Threads, lens)
 	ix := bf.index()
 	var tasks []*cmpTask
 	prevEnd := map[int]int64{}
@@ -719,20 +829,23 @@ func Compare(ctx context.Context, o *CompareOpts) error {
 		}
 		first := len(tasks)
 		for ts := r.Start; ts < r.End; {
-			te := min((ts/T+1)*T, r.End)
+			te := cut.next(ts, r.End)
 			ch := ix.Query(r.Tid, ts, te)
 			tasks = append(tasks, &cmpTask{tid: r.Tid, ts: ts, te: te, first: ts == r.Start, prevEnd: pe, regS: r.Start, regE: r.End,
 				chunks: ch, cbytes: chunkBytes(ch) + 1})
 			ts = te
 		}
 		for i := first + 1; i < len(tasks); i++ {
-			if rr, ok := shareRange(tasks[i-1].chunks, tasks[i].chunks); ok {
-				tasks[i-1].share = append(tasks[i-1].share, rr)
-				tasks[i].share = append(tasks[i].share, rr)
-			}
+			shareWith(&tasks[i-1].share, &tasks[i].share, tasks[i-1].chunks, tasks[i].chunks)
 		}
 		prevEnd[r.Tid] = r.End
 	}
+	proofs := make([]*proof, len(tasks))
+	for i, t := range tasks {
+		t.proof = &proof{tid: int32(t.tid), ts: t.ts, te: t.te, chunks: t.chunks}
+		proofs[i] = t.proof
+	}
+	bf.prove(proofs)
 	// in the viewer, from summary tiles where they tell enough
 	if tiles != nil && !o.Evidence && o.EvidOut == nil && o.EvidLimit <= 0 && !o.RecordDigest && o.A.MinBaseQ <= 0 && o.B.MinBaseQ <= 0 {
 		segs := make([]*Segment, len(merged))
@@ -745,7 +858,7 @@ func Compare(ctx context.Context, o *CompareOpts) error {
 		}
 		if all != nil {
 			for _, t := range tasks {
-				t.tiles, t.chunks, t.cbytes = pick(all, bf.ID, t.tid, t.ts, t.te), nil, 1
+				t.tiles, t.chunks, t.cbytes, t.proof = pick(all, bf.ID, t.tid, t.ts, t.te), nil, 1, nil
 			}
 		}
 	}
@@ -803,7 +916,7 @@ func Compare(ctx context.Context, o *CompareOpts) error {
 			case 1:
 				label = "B: " + o.NameB
 			}
-			fmt.Fprintf(bw, "track type=bedGraph name=\"%s\" description=\"deptrace compare %s (0-based, half-open)\"\n", strings.ReplaceAll(label, "\"", "'"), trackNames[k])
+			fmt.Fprintf(bw, "track type=bedGraph name=\"%s\" description=\"%s compare %s (0-based, half-open)\"\n", strings.ReplaceAll(label, "\"", "'"), headerTool, trackNames[k])
 			trackW[k] = bw
 			closers = append(closers, func() error {
 				err := bw.close()
@@ -863,6 +976,7 @@ func Compare(ctx context.Context, o *CompareOpts) error {
 		_, err := trackW[k].Write(line)
 		return err
 	}
+	flips := flipMerger{out: o.FlipOut, open: make([]flipRun, nT)}
 	// addRun takes the runs of a track in order; touching runs of one value
 	// become one.
 	addRun := func(k, tid int, r trackRun) error {
@@ -877,8 +991,15 @@ func Compare(ctx context.Context, o *CompareOpts) error {
 		run.tid, run.ok, run.trackRun = tid, true, r
 		return nil
 	}
+	var last *proof
 	consume := func(r *taskOut) error {
 		c := r.cmp
+		if p := c.t.proof; p != nil {
+			if err := p.settle(last); err != nil {
+				return err
+			}
+			last = p
+		}
 		for k := range trackW {
 			tp := &c.tracks[k]
 			if trackW[k] == nil || tp.n == 0 {
@@ -927,6 +1048,38 @@ func Compare(ctx context.Context, o *CompareOpts) error {
 				x.add(a)
 			}
 		}
+		for i := range c.union {
+			p := &c.union[i]
+			o.Union.SumA += p.sumA
+			o.Union.SumB += p.sumB
+			o.Union.CovA += p.covA
+			o.Union.CovB += p.covB
+			o.Union.AOnly += p.aOnly
+			o.Union.BOnly += p.bOnly
+			for k := range p.lost {
+				o.Union.Lost[k] += p.lost[k]
+				o.Union.Gained[k] += p.gained[k]
+			}
+		}
+		for k, a := range c.uniRsn.m {
+			x := o.Union.Reasons[k]
+			if x == nil {
+				x = &reasonAcc{}
+				o.Union.Reasons[k] = x
+			}
+			x.add(a)
+		}
+		for k := range c.flips {
+			for i := range c.flips[k] {
+				if err := flips.add(k, &c.flips[k][i]); err != nil {
+					return err
+				}
+			}
+		}
+		o.ExceedN += c.excN
+		if o.Exceed == nil {
+			o.Exceed = c.exc
+		}
 		for i := 0; i < 2; i++ {
 			o.Undet[i].identity += c.undet[i][0]
 			o.Undet[i].mapq255 += c.undet[i][1]
@@ -961,8 +1114,30 @@ func Compare(ctx context.Context, o *CompareOpts) error {
 		}
 		return nil
 	}
-	if err := orderedRun(ctx, xt, o.Threads, bf, work, consume); err != nil {
+	ahead := newTasksAhead(len(tasks), func(i int, need func(*BamFile, []Chunk)) {
+		if tasks[i].tiles == nil {
+			need(bf, tasks[i].chunks)
+		}
+	})
+	if err := orderedRun(ctx, xt, o.Threads, bf, ahead, work, consume); err != nil {
 		return err
+	}
+	if err := flips.flush(); err != nil {
+		return err
+	}
+	for _, iv := range o.Intervals {
+		o.Rows.addInterval(iv)
+	}
+	if !o.overlap { // disjoint intervals: the union is their sum
+		u := o.Rows
+		u.N, u.Reasons = o.Union.N, o.Union.Reasons
+		o.Union = u
+	}
+	if len(o.Regions) == 1 {
+		o.Union.Reasons = o.RegionReasons[0]
+	}
+	if o.overlap {
+		o.Union.addReasons(o.Union.Reasons)
 	}
 	for k := range trackW {
 		if trackW[k] != nil {
@@ -989,8 +1164,19 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 		clear(a)
 		return a
 	}
-	cw.dA, cw.dB, cw.dAo, cw.dBo, cw.dC = grow(cw.dA), grow(cw.dB), grow(cw.dAo), grow(cw.dBo), grow(cw.dC)
-	cw.both = grow(cw.both)
+	cw.dA, cw.dB, cw.both = grow(cw.dA), grow(cw.dB), grow(cw.both)
+	// often nothing counts under one rule only: then the array stays as it is
+	keep := func(a []int32, used *bool) []int32 {
+		if *used && cap(a) > n {
+			clear(a[:cap(a)])
+		}
+		*used = false
+		if cap(a) < n+1 {
+			a = make([]int32, n+1)
+		}
+		return a[:n+1]
+	}
+	cw.dAo, cw.dBo, cw.dC = keep(cw.dAo, &cw.hasAo), keep(cw.dBo, &cw.hasBo), keep(cw.dC, &cw.hasC)
 	clear(cw.starts[:])
 	if cw.pendA == nil {
 		cw.pendA, cw.pendB = map[string]mateRec{}, map[string]mateRec{}
@@ -1000,13 +1186,14 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 	cw.ivT.reset()
 	cw.rgT.reset()
 	out := &cmpOut{t: t, reason: cw.ivT.all, regRsn: cw.rgT.all}
+	out.uniRsn = &ivReasons{m: map[uint64]*reasonAcc{}}
 	fa, fb := &o.A, &o.B
 	ts, te := t.ts, t.te
 	tid := int32(t.tid)
 	sameRule := fa.CountDel == fb.CountDel && fa.MinBaseQ == fb.MinBaseQ
 	needQual := fa.MinBaseQ > 0 || fb.MinBaseQ > 0
 	ovCause := uint32(cntTransfer)
-	if fa.NoOverlap != fb.NoOverlap {
+	if fa.NoOverlap != fb.NoOverlap || fa.OverlapFirst != fb.OverlapFirst {
 		ovCause = cntOverlap
 	}
 	exact := o.exact[t.tid]
@@ -1025,11 +1212,16 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 	// read-bases, plus and minus; counting records are keyed by the causes
 	// present in that region or interval, and each cause gets its own total.
 	var plusC, minusC [nCauses]int64
-	tally := func(t *reasonStore, iv *cmpInterval, kind int, mask uint32) {
+	tally := func(m func() *ivReasons, kind int, mask uint32, s, e int64, union bool) {
 		var plus, minus int64
 		plusC, minusC = [nCauses]int64{}, [nCauses]int64{}
 		for _, p := range cw.parts {
-			n := clippedLen(p.sp, iv.Start, iv.End)
+			var n int64
+			if union {
+				n = lenIn(p.sp, exact)
+			} else {
+				n = clippedLen(p.sp, s, e)
+			}
 			if n == 0 {
 				continue
 			}
@@ -1054,19 +1246,19 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 			return
 		}
 		bases := plus - minus
-		m := t.of(iv)
+		to := m()
 		if kind == kindCounting {
 			mask = 0
 			for c := 0; c < nCauses; c++ {
 				if plusC[c] != 0 || minusC[c] != 0 {
 					mask |= 1 << c
-					m.add(kindCause<<32|uint64(1<<c), plusC[c]-minusC[c], plusC[c], minusC[c])
+					to.add(kindCause<<32|uint64(1<<c), plusC[c]-minusC[c], plusC[c], minusC[c])
 				}
 			}
 		} else if kind == kindBOnly {
 			bases = minus
 		}
-		m.add(uint64(kind)<<32|uint64(mask), bases, plus, minus)
+		to.add(uint64(kind)<<32|uint64(mask), bases, plus, minus)
 	}
 	attribute := func(kind int, mask uint32) {
 		lo, hi := int64(math.MaxInt64), int64(-1)
@@ -1078,8 +1270,15 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 		if hi <= lo {
 			return
 		}
-		o.regx.each(t.tid, lo, hi, func(rg *cmpInterval) { tally(&cw.rgT, rg, kind, mask) })
-		ivx.each(t.tid, lo, hi, func(iv *cmpInterval) { tally(&cw.ivT, iv, kind, mask) })
+		o.regx.each(t.tid, lo, hi, func(rg *cmpInterval) {
+			tally(func() *ivReasons { return cw.rgT.of(rg) }, kind, mask, rg.Start, rg.End, false)
+		})
+		ivx.each(t.tid, lo, hi, func(iv *cmpInterval) {
+			tally(func() *ivReasons { return cw.ivT.of(iv) }, kind, mask, iv.Start, iv.End, false)
+		})
+		if len(o.Regions) > 1 {
+			tally(func() *ivReasons { return out.uniRsn }, kind, mask, 0, 0, true)
+		}
 	}
 	// Most records count, and count the same, under both rules. Where flag and
 	// MAPQ decide that, they go to one array, which is added to A and B at the
@@ -1107,8 +1306,36 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 		_, inside := a.mate(end)
 		return inside
 	}
+	// near is the same for a record; without looking at the CIGAR if possible
+	near := func(rec []byte, pos int64, flag uint16) bool {
+		if flag&fPaired == 0 || flag&(fSecondary|fSupp) != 0 {
+			return false
+		}
+		if cw.starts.has(pos) {
+			return true
+		}
+		if flag&fMateUnmap != 0 || le32(rec[20:]) != le32(rec) {
+			return false
+		}
+		mpos := int64(int32(le32(rec[24:])))
+		if mpos < pos {
+			return false
+		}
+		cig, ok := recordCigar(rec)
+		return !ok || mpos < pos+cigarRefLen(cig)
+	}
+	exAll, inAll, qAll := exA|exB, inA|inB, max(qA, qB)
+	// A read counts when it meets a compared region between its start and its
+	// last counted base (at end). Tasks also cover the gaps between nearby
+	// regions; without a gap every read that reaches ts does.
+	gaps := true
+	if k := firstRegion(exact, ts); k < len(exact) && exact[k].Start <= ts && exact[k].End >= te {
+		gaps = false
+	}
+	hits := func(pos, end int64) bool { return !gaps || meets(exact, pos, end) }
 	// reads, and undeterminable attributes of reads that pass every other
 	// condition; reachA and reachB: the record counts something from ts on
+	// and hits the regions
 	countReads := func(reachA, reachB bool, eA, eB recordEval) {
 		for i, ev := range [2]recordEval{eA, eB} {
 			if i == 0 && !reachA || i == 1 && !reachB {
@@ -1140,7 +1367,7 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 				return
 			}
 			if passA && passB && (!overlap || len(cig) == 4 && !mateNear(a, pos+int64(le32(cig)>>4))) {
-				if ops.add(cw.both, pos-ts, cig) > 0 && a.owner {
+				if e := ops.add(cw.both, pos-ts, cig); e > 0 && a.owner && hits(pos, ts+e) {
 					out.reads[0]++
 					out.reads[1]++
 				}
@@ -1165,14 +1392,17 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 			end := pos + int64(l.ref)
 			if ok && (qual == nil || l.query <= len(qual)) && !(overlap && mateNear(a, end)) {
 				if a.owner {
-					countReads(lastCounted(cig, qual, end, l.query, fa.MinBaseQ, fa.CountDel) > ts,
-						lastCounted(cig, qual, end, l.query, fb.MinBaseQ, fb.CountDel) > ts, eA, eB)
+					lastA, lastB := lastCounted(cig, qual, end, l.query, fa.MinBaseQ, fa.CountDel), lastCounted(cig, qual, end, l.query, fb.MinBaseQ, fb.CountDel)
+					countReads(lastA > ts && hits(pos, lastA), lastB > ts && hits(pos, lastB), eA, eB)
 				}
 				if passA || passB {
 					sets.pos, sets.cigarLens = pos, l
 					if sets.add(cw, cig, qual, passA, passB, eA.mask, eB.mask) && a.owner {
 						o.regx.each(t.tid, pos, end, tallyReg)
 						ivx.each(t.tid, pos, end, tallyIv)
+						if len(o.Regions) > 1 {
+							sets.tallyIn(exact, out.uniRsn)
+						}
 					}
 				}
 				return
@@ -1187,12 +1417,12 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 			cw.blB, _ = appendBlocks(cw.blB[:0], pos, cig, fb.CountDel, qual, fb.MinBaseQ)
 		}
 		endA, endB := spanEnd(cw.blA), spanEnd(cw.blB)
-		if max(endA, endB) <= ts {
+		reach := [2]bool{endA > ts, endB > ts}
+		if !reach[0] && !reach[1] && !((fa.OverlapFirst || fb.OverlapFirst) && x > ts) {
 			return
 		}
-		reach := [2]bool{endA > ts, endB > ts}
 		if a.owner {
-			countReads(reach[0], reach[1], eA, eB)
+			countReads(reach[0] && hits(pos, endA), reach[1] && hits(pos, endB), eA, eB)
 		}
 		if !passA && !passB {
 			return
@@ -1208,21 +1438,21 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 			}
 			mpos, inside := a.mate(x)
 			end := flag & (fRead1 | fRead2)
-			mateCheck := func(pend map[string]mateRec, bl []span, ov *[]span) {
+			mateCheck := func(f *Filter, pend map[string]mateRec, bl []span, ov *[]span) {
 				if mr, ok := pend[string(cw.key)]; ok && mr.readEnd != end && mr.mpos == pos && mr.pos == mpos {
 					*ov = overlapSpans(*ov, mr.blocks, bl)
 					cw.mateV, cw.hasMate = mr.voff, true
 					delete(pend, string(cw.key))
 				} else if inside {
-					pend[string(cw.key)] = mateRec{blocks: append([]span(nil), bl...), pos: pos, mpos: mpos, readEnd: end, voff: a.voff}
+					pend[string(cw.key)] = mateRec{blocks: f.forMate(bl, pos, x), pos: pos, mpos: mpos, readEnd: end, voff: a.voff}
 					cw.starts.add(mpos)
 				}
 			}
-			if passA && fa.NoOverlap && reach[0] {
-				mateCheck(cw.pendA, cw.blA, &cw.ovA)
+			if passA && fa.NoOverlap && (reach[0] || fa.OverlapFirst) {
+				mateCheck(fa, cw.pendA, cw.blA, &cw.ovA)
 			}
-			if passB && fb.NoOverlap && reach[1] {
-				mateCheck(cw.pendB, cw.blB, &cw.ovB)
+			if passB && fb.NoOverlap && (reach[1] || fb.OverlapFirst) {
+				mateCheck(fb, cw.pendB, cw.blB, &cw.ovB)
 			}
 		}
 		if passA {
@@ -1238,6 +1468,7 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 		cw.parts = cw.parts[:0]
 		switch {
 		case passA && !passB:
+			cw.hasAo = true
 			add(cw.dAo, cw.blA, 1)
 			add(cw.dAo, cw.ovA, -1)
 			cw.cA = spanSub(cw.cA[:0], cw.blA, cw.ovA)
@@ -1247,6 +1478,7 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 				cw.parts = append(cw.parts, attrPart{cw.cA, 1, 0})
 			}
 		case passB && !passA:
+			cw.hasBo = true
 			add(cw.dBo, cw.blB, 1)
 			add(cw.dBo, cw.ovB, -1)
 			cw.cA = cw.cA[:0]
@@ -1264,6 +1496,7 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 			if spansEqual(cw.cA, cw.cB) {
 				break
 			}
+			cw.hasC = true
 			add(cw.dC, cw.cA, 1)
 			add(cw.dC, cw.cB, -1)
 			cw.countingParts(pos, cig, fa.CountDel != fb.CountDel, !same && fa.MinBaseQ != fb.MinBaseQ, ovCause)
@@ -1282,7 +1515,8 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 		}
 	}
 	owns := func(pos int64) bool { return pos >= ts || t.first && pos >= t.prevEnd }
-	stop := false
+	stop, lim := false, t.proof.limit()
+	var rd cmpRead
 	cb := func(rec []byte, voff uint64) bool {
 		w.prof.records++
 		if rt := int32(le32(rec)); rt != tid {
@@ -1294,19 +1528,36 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 			stop = true
 			return false
 		}
-		a := cmpRead{pos: pos, flag: le16(rec[14:]), mapq: rec[9], owner: owns(pos), rec: rec, voff: voff}
-		if !a.owner {
+		owner := owns(pos)
+		if !owner {
 			w.prof.reparsed++
-		} else if o.RecordDigest {
-			if k := firstRegion(exact, pos); k < len(exact) && exact[k].Start < recordEnd(rec, pos) {
-				sum := sha256.Sum256(rec)
-				out.recSum = append(out.recSum, sum[:]...)
-				out.recN++
+		} else if o.RecordDigest && meets(exact, pos, recordEnd(rec, pos)) {
+			sum := sha256.Sum256(rec)
+			out.recSum = append(out.recSum, sum[:]...)
+			out.recN++
+		}
+		flag, mq := le16(rec[14:]), int(rec[9])
+		if common && mq != 255 && flag&exAll == 0 && flag&inAll == inAll && mq >= qAll && (!overlap || !near(rec, pos, flag)) {
+			// what one does with most records
+			nc := int(le16(rec[12:]))
+			if co := 32 + int(rec[8]); nc != 2 && co+4*nc <= len(rec) && int32(le32(rec[16:])) >= 0 {
+				e := ops.add(cw.both, pos-ts, rec[co:co+4*nc])
+				if e > 0 && owner && hits(pos, ts+e) {
+					out.reads[0]++
+					out.reads[1]++
+				}
+				if e > lim {
+					t.proof.reaches(voff)
+				}
+				return true
 			}
 		}
 		if cig, ok := recordCigar(rec); ok {
-			a.cig = cig
-			one(&a)
+			if lim < math.MaxInt64 && pos-ts+cigarRefLen(cig) > lim {
+				t.proof.reaches(voff)
+			}
+			rd.pos, rd.flag, rd.mapq, rd.owner, rd.cig, rd.rec, rd.voff = pos, flag, uint8(mq), owner, cig, rec, voff
+			one(&rd)
 		}
 		return true
 	}
@@ -1330,18 +1581,18 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 		})
 	}
 	w.rr.share, w.rr.bulk = t.share, t.bulk
-	defer func() { w.rr.bulk = false }()
+	if !wantEvid && !o.RecordDigest {
+		w.rr.need = o.A.cramNeed() | o.B.cramNeed()
+	}
+	defer func() { w.rr.bulk, w.rr.need = false, cnAll }()
 	var t0 time.Time
 	var r0, i0 int64
 	if prof.on {
 		t0, r0, i0 = time.Now(), w.rr.br.tRead, w.rr.tInflate
 	}
-	for _, c := range t.chunks {
-		if err := w.rr.scan(c.Beg, c.End, cb); err != nil {
+	if t.proof != nil {
+		if err := w.rr.read(t.proof, &stop, func(beg, end uint64) error { return w.rr.scan(beg, end, cb) }); err != nil {
 			return nil, err
-		}
-		if stop {
-			break
 		}
 	}
 	if prof.on {
@@ -1353,8 +1604,13 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 	sets.finish(cw)
 	addTo(cw.dA[:n], cw.both)
 	addTo(cw.dB[:n], cw.both)
-	for _, d := range [...][]int32{cw.dA, cw.dB, cw.dAo, cw.dBo, cw.dC} {
-		cumsum(d[:n], d[:n], 0)
+	for _, x := range [...]struct {
+		d    []int32
+		used bool
+	}{{cw.dA, true}, {cw.dB, true}, {cw.dAo, cw.hasAo}, {cw.dBo, cw.hasBo}, {cw.dC, cw.hasC && writeTrack[5]}} {
+		if x.used {
+			cumsum(x.d[:n], x.d[:n], 0)
+		}
 	}
 	arr := [6][]int32{cw.dA, cw.dB, nil, cw.dAo, cw.dBo, cw.dC}
 	if writeTrack[2] {
@@ -1382,26 +1638,59 @@ func (cw *cmpWorker) run(t *cmpTask, o *CompareOpts, ivx *intervalIndex, writeTr
 		}
 		out.tracks[k] = tt.done()
 	}
-	nT := len(o.Thresholds)
 	ivx.each(t.tid, ts, te, func(iv *cmpInterval) {
 		s, e := max(iv.Start, ts)-ts, min(iv.End, te)-ts
-		p := ivPart{iv: iv, lost: make([]int64, nT), gained: make([]int64, nT)}
-		dA, dB := cw.dA[s:e], cw.dB[s:e]
-		sA, sB := depStat(dA), depStat(dB)
-		p.sumA, p.covA, p.maxA = sA.sum, e-s-int64(sA.zeros), sA.mx
-		p.sumB, p.covB, p.maxB = sB.sum, e-s-int64(sB.zeros), sB.mx
-		for k, T := range o.Thresholds {
-			if int64(T) <= math.MaxInt32 {
-				p.lost[k], p.gained[k] = crossings(dA, dB, int32(max(T, 0)))
-			}
-		}
-		p.aOnly = int64(depStat(cw.dAo[s:e]).sum)
-		p.bOnly = int64(depStat(cw.dBo[s:e]).sum)
-		p.hA = cw.counts(dA)
-		p.hB = cw.counts(dB)
+		p := cw.part(o.Thresholds, int(s), int(e))
+		p.iv = iv
+		p.hA = cw.counts(cw.dA[s:e], p.minA, p.maxA)
+		p.hB = cw.counts(cw.dB[s:e], p.minB, p.maxB)
 		out.parts = append(out.parts, p)
 	})
+	if o.FlipOut != nil {
+		out.flips = make([][]flipRun, len(o.Thresholds))
+	}
+	for r := firstRegion(exactT, ts); r < len(exactT) && exactT[r].Start < te; r++ {
+		s, e := int(max(exactT[r].Start, ts)-ts), int(min(exactT[r].End, te)-ts)
+		if o.overlap {
+			out.union = append(out.union, cw.part(o.Thresholds, s, e))
+		}
+		if o.CheckLE {
+			for i := s; i < e; i++ {
+				if cw.dB[i] > cw.dA[i] {
+					if out.excN == 0 {
+						out.exc = &exceedAt{t.tid, ts + int64(i), cw.dA[i], cw.dB[i]}
+					}
+					out.excN++
+				}
+			}
+		}
+		for k := range out.flips {
+			out.flips[k] = appendFlips(out.flips[k], cw.dA[s:e], cw.dB[s:e], uint32(min(o.Thresholds[k], math.MaxInt32)), t.tid, ts+int64(s), o.FlipAll)
+		}
+	}
 	return out, nil
+}
+
+// part sums the task-local positions [s, e): depths, covered bases, maxima,
+// threshold changes and the two exclusive parts.
+func (cw *cmpWorker) part(thr []int, s, e int) ivPart {
+	p := ivPart{lost: make([]int64, len(thr)), gained: make([]int64, len(thr))}
+	dA, dB, n := cw.dA[s:e], cw.dB[s:e], int64(e-s)
+	sA, sB := depStat(dA), depStat(dB)
+	p.sumA, p.covA, p.minA, p.maxA = sA.sum, n-int64(sA.zeros), sA.mn, sA.mx
+	p.sumB, p.covB, p.minB, p.maxB = sB.sum, n-int64(sB.zeros), sB.mn, sB.mx
+	for k, T := range thr {
+		if int64(T) <= math.MaxInt32 {
+			p.lost[k], p.gained[k] = crossings(dA, dB, int32(max(T, 0)))
+		}
+	}
+	if cw.hasAo {
+		p.aOnly = int64(depStat(cw.dAo[s:e]).sum)
+	}
+	if cw.hasBo {
+		p.bOnly = int64(depStat(cw.dBo[s:e]).sum)
+	}
+	return p
 }
 
 func spansEqual(a, b []span) bool {
@@ -1416,14 +1705,14 @@ func spansEqual(a, b []span) bool {
 	return true
 }
 
-// counts turns the depths of an interval part into sorted (depth, count)
-// pairs: a counting array when the range is small, else a sort.
-func (cw *cmpWorker) counts(d []int32) []hiCount {
+// counts turns the depths of an interval part, which lie between lo and hi,
+// into sorted (depth, count) pairs: a counting array when the range is small,
+// else a sort.
+func (cw *cmpWorker) counts(d []int32, lo, hi uint32) []hiCount {
 	if len(d) == 0 {
 		return nil
 	}
-	st := depStat(d)
-	mn, mx := int32(st.mn), int32(st.mx)
+	mn, mx := int32(lo), int32(hi)
 	var out []hiCount
 	if r := int(mx-mn) + 1; r <= 4*len(d)+1024 {
 		// two tables: equal depths in a row do not wait for each other
@@ -1442,12 +1731,17 @@ func (cw *cmpWorker) counts(d []int32) []hiCount {
 		if i < len(d) {
 			c0[d[i]-mn]++
 		}
+		if cap(cw.pairs)-len(cw.pairs) < r { // the lists of many intervals in one piece of memory
+			cw.pairs = make([]hiCount, 0, max(r, 4096))
+		}
+		out = cw.pairs[len(cw.pairs):]
 		for i, k := range c0 {
 			if k += c1[i]; k > 0 {
 				out = append(out, hiCount{uint32(int(mn) + i), uint64(k)})
 			}
 		}
-		return out
+		cw.pairs = cw.pairs[:len(cw.pairs)+len(out)]
+		return out[:len(out):len(out)]
 	}
 	v := make([]uint32, len(d))
 	for i, x := range d {

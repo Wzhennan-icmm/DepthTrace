@@ -7,7 +7,7 @@ __pycache__/
 /deptrace
 /deptrace.exe
 /examples/demo/
-/examples/out/
+/examples/out*/
 /depthtrace_plots/
 *.bam
 *.bai
@@ -17,3 +17,12 @@ __pycache__/
 *.prof
 /scenario.svg
 /scenario.depth.txt
+
+*.test
+*.exe
+# Synthetic files used by go:embed and the regression tests.
+!testdata/cram/*.bam
+!testdata/cram/*.bai
+!testdata/cram/*.csi
+!testdata/cram/*.cram
+!testdata/cram/*.crai

@@ -54,14 +54,18 @@ POLICIES = {
     "sJ": ("s,J", dict(no_overlap=True, count_del=True)),
     "sbq33": ("s,bq=33", dict(no_overlap=True, bq=33)),
     "sJbq34": ("s,J,bq=34", dict(no_overlap=True, count_del=True, bq=34)),
+    "sf": ("s=first", dict(no_overlap="first")),
+    "sfbq33": ("s=first,bq=33", dict(no_overlap="first", bq=33)),
     "x0bq": ("x=0,bq=32", dict(excl=0, bq=32)),
     "x0bqdrop": ("x=0,bq=32,noqual=drop", dict(excl=0, bq=32, noqual_drop=True)),
+    "x0bqseq": ("x=0,bq=32,noqual=noseq", dict(excl=0, bq=32, noseq_drop=True)),
 }
 PAIRS = [("default", "q30P"), ("q30P", "default"), ("nosupp", "q30"), ("default", "J"), ("s", "default"),
          ("sJq20", "s"), ("uid", "Pid255"), ("len", "default"), ("q30", "q30"), ("default", "short"),
-         ("bq35", "default"), ("s", "sq30"), ("sJ", "sbq33"), ("sJbq34", "default"), ("x0bq", "x0bqdrop")]
+         ("bq35", "default"), ("s", "sq30"), ("sJ", "sbq33"), ("sJbq34", "default"), ("x0bq", "x0bqdrop"),
+         ("s", "sf"), ("sf", "default"), ("sbq33", "sfbq33"), ("sfbq33", "sJ"), ("x0bqseq", "x0bq")]
 QUICK_PAIRS = (("default", "q30P"), ("nosupp", "q30"), ("s", "default"), ("sJq20", "s"), ("q30", "q30"), ("default", "short"),
-               ("s", "sq30"), ("sJ", "sbq33"), ("x0bq", "x0bqdrop"))
+               ("s", "sq30"), ("sJ", "sbq33"), ("x0bq", "x0bqdrop"), ("s", "sf"), ("sfbq33", "sJ"), ("x0bqseq", "x0bq"))
 CAUSE_BITS = {c: 1 << k for k, c in enumerate(simbam.Oracle.CAUSES)}
 
 
@@ -140,7 +144,7 @@ class RecDiff:
         if a and b:
             own = bA != bB
             isD = mask(simbam.del_spans(r))
-            ovc = CAUSE_BITS["mate_overlap"] if bool(A.get("no_overlap")) != bool(B.get("no_overlap")) else CAUSE_BITS["mate_transfer"]
+            ovc = CAUSE_BITS["mate_overlap"] if A.get("no_overlap") != B.get("no_overlap") else CAUSE_BITS["mate_transfer"]
             self.cause[own & isD] = CAUSE_BITS["count_deletions"]
             self.cause[own & ~isD] = CAUSE_BITS["base_quality"]
             self.cause[~own] = ovc

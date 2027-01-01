@@ -26,6 +26,11 @@ FILTERS = [
     (["-J"], dict(count_del=True)),
     (["-s"], dict(no_overlap=True)),
     (["-J", "-s", "-q", "10", "-incl", "2"], dict(count_del=True, no_overlap=True, mapq=10, incl=2)),
+    (["-s=first"], dict(no_overlap="first")),
+    (["-s=first", "-q", "5", "-bq", "33"], dict(no_overlap="first", mapq=5, bq=33)),
+    (["-x", "0", "-bq", "33"], dict(excl=0, bq=33)),  # secondary alignments come without SEQ and QUAL
+    (["-x", "0", "-bq", "33", "-noqual", "noseq"], dict(excl=0, bq=33, noseq_drop=True)),
+    (["-x", "0", "-bq", "33", "-noqual", "drop"], dict(excl=0, bq=33, noqual_drop=True)),
     # alignment-quality filters
     (["-u"], dict(unique=True)),
     (["-P"], dict(primary=True)),

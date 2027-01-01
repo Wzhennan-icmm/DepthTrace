@@ -82,7 +82,9 @@ def main():
                    (dict(excl=0, countDel=True), dict(excl=0, count_del=True)),
                    (dict(excl=1796, unique=True, primary=True, minIdent=0.9, minLen=120),
                     dict(unique=True, primary=True, minid=0.9, minlen=120)),
-                   (dict(excl=1796, minIdent=97.5, noOverlap=True), dict(minid=0.975, no_overlap=True))]  # percent
+                   (dict(excl=1796, minIdent=97.5, noOverlap=True), dict(minid=0.975, no_overlap=True)),  # percent
+                   (dict(excl=1796, noOverlap=True, overlapFirst=True), dict(no_overlap="first")),
+                   (dict(excl=1796, noOverlap=True, overlapFirst=True, minBaseQ=33), dict(no_overlap="first", bq=33))]
         for tid, s, e, B, px in cases:
             for fapi, forc in filters:
                 body = {"files": [fid], "mode": "region", "chrom": refs[tid][0], "start": s, "end": e, "bin": B, "px": px,

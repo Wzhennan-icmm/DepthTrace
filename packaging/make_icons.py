@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the DepthTrace app icon and write icon PNGs plus a macOS .icns."""
+"""Draw the depthtrace app icon and write icon PNGs plus a macOS .icns."""
 import io, math, os, random, struct, sys
 from PIL import Image, ImageDraw, ImageFilter
 

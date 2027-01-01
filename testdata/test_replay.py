@@ -8,8 +8,8 @@ a manifest exported from the viewer carries the digests of the complete,
 lossless outputs, and replay/verify fail when one base's depth changes, two
 differences swap places or a reason label changes. Input identity: records
 digests survive recompression (file digest does not), evidence keeps a
-stable digest without the BGZF offsets, and the three verdicts of the
-replay report (input identity, numeric results, presentation) are separate.
+stable digest without the BGZF offsets, and the replay report tells apart
+equal records, equal file bytes and equal outputs.
 """
 import gzip, io, json, os, pickle, re, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request, zipfile
 
@@ -61,7 +61,12 @@ def recompress(src, dst, block, level):
 
 
 def verdicts(stderr):
-    return {k: v for k, v in re.findall(r"^  (输入身份|数值结果|呈现配置)  (\S+)", stderr, re.M)}
+    return {k: v for k, v in re.findall(r"^  (记录内容|文件字节|输出结果|呈现配置)  (\S+)", stderr, re.M)}
+
+
+def report(d):
+    r = json.load(open(os.path.join(d, "replay_report.json")))
+    return r["record_content"], r["file_bytes"], r["outputs"]
 
 
 def main():
@@ -82,7 +87,8 @@ def main():
     check(m["presentation"]["gzip"] == "auto" and "gzip" not in m["params"], "compression is presentation, not a parameter")
     p = run("replay", "-manifest", os.path.join(out, "manifest.json"), "-o", os.path.join(tmp, "cli_r"), "-t", "1")
     v = verdicts(p.stderr)
-    check(p.returncode == 0 and v == {"输入身份": "已核验", "数值结果": "相同", "呈现配置": "相同"}, "replay: three verdicts, exit 0: %s" % v)
+    check(p.returncode == 0 and v == {"记录内容": "相同", "文件字节": "相同", "输出结果": "相同", "呈现配置": "相同"}
+          and report(os.path.join(tmp, "cli_r")) == ("same", "same", "same"), "replay: verdicts on records, bytes and outputs, exit 0: %s" % v)
     # records digest does not depend on threads or task layout
     o2 = os.path.join(tmp, "cli_t1")
     run("compare", "-i", bam, "-R", "chrA:100001-160000", "-A", "s,J", "-B", "s,q=20,bq=33", "-o", o2, "-evidence", "-identity", "records", "-t", "1")
@@ -103,8 +109,9 @@ def main():
     recompress(bam + ".orig", bam, 20000, 1)
     p = run("replay", "-manifest", os.path.join(out, "manifest.json"), "-o", os.path.join(tmp, "cli_rz"))
     v = verdicts(p.stderr)
-    check(p.returncode == 0 and v.get("输入身份") == "已核验" and "重新压缩" in p.stderr, "recompressed BAM: identity verified by the records digest")
-    check(v.get("数值结果") == "相同" and "record_id 随 BGZF 偏移改变" in p.stderr, "recompressed BAM: evidence equal up to record_id (stable digest)")
+    check(p.returncode == 0 and v.get("记录内容") == "相同" and v.get("文件字节") == "不同" and "重新压缩" in p.stderr
+          and report(os.path.join(tmp, "cli_rz")) == ("same", "different", "same"), "recompressed BAM: same records, different bytes, same outputs")
+    check(v.get("输出结果") == "相同" and "record_id 随 BGZF 偏移改变" in p.stderr, "recompressed BAM: evidence equal up to record_id (stable digest)")
     rz = json.load(open(os.path.join(tmp, "cli_rz", "manifest.json")))
     evz = [o for o in rz["outputs"] if o["file"].startswith("evidence")][0]
     check(evz["content_sha256"] != ev["content_sha256"] and evz["stable_sha256"] == ev["stable_sha256"]
@@ -119,7 +126,7 @@ def main():
     recompress(bam + ".orig", bam, 20000, 1)
     p = run("replay", "-manifest", os.path.join(ol, "manifest.json"), "-o", os.path.join(tmp, "light_r"))
     v = verdicts(p.stderr)
-    check(p.returncode == 3 and v.get("数值结果") == "相同" and v.get("输入身份") in ("已改变", "未能核验"),
+    check(p.returncode == 3 and v.get("输出结果") == "相同" and v.get("记录内容") == "未核对" and v.get("文件字节") in ("不同", "未核对"),
           "light identity, recompressed file: numbers equal, identity not verified, exit 3 (%s)" % v)
     # a changed record: identity and numbers both fail
     shutil.copy(bam + ".orig", bam)
@@ -133,7 +140,7 @@ def main():
     write(bam, refs, recs2)
     p = run("replay", "-manifest", os.path.join(out, "manifest.json"), "-o", os.path.join(tmp, "cli_rc"))
     v = verdicts(p.stderr)
-    check(p.returncode == 1 and v.get("输入身份") == "已改变" and v.get("数值结果") == "不同", "one record moved by 1 bp: identity changed, numbers differ, exit 1")
+    check(p.returncode == 1 and v.get("记录内容") == "不同" and v.get("输出结果") == "不同", "one record moved by 1 bp: identity changed, numbers differ, exit 1")
     shutil.copy(bam + ".orig", bam)
     shutil.copy(bam + ".bai.orig", bam + ".bai")
     # ------------------------------------------------------------ total delta is not enough: [+1, -1] vs [0, 0]
@@ -192,7 +199,7 @@ def main():
         open(mp, "w").write(json.dumps(gm))
         p = run("replay", "-manifest", mp, "-o", os.path.join(tmp, "viewer_r"))
         v = verdicts(p.stderr)
-        check(p.returncode == 0 and v == {"输入身份": "已核验", "数值结果": "相同", "呈现配置": "不参与核对"}, "replay of the viewer manifest: %s" % v)
+        check(p.returncode == 0 and v == {"记录内容": "相同", "文件字节": "未核对", "输出结果": "相同", "呈现配置": "不参与核对"}, "replay of the viewer manifest: %s" % v)
         # result bundle: verify, then tamper
         z = zipfile.ZipFile(io.BytesIO(get("/api/cmpmanifest?bundle=1&q=" + qs)))
         bd = os.path.join(tmp, "bundle")

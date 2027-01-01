@@ -1,523 +1,425 @@
-# DepthTrace
+# DepthTrace：可审计的 BAM / CRAM 测序深度计算、对比与可视化
 
-[English](README.md) · **简体中文** · [更新记录](CHANGELOG.md) · [开发计划](docs/roadmap.zh-CN.md) · [MIT 许可证](LICENSE)
+DepthTrace 从 BAM 或 CRAM 计算逐碱基深度，并回答随之而来的问题：换一套计数规则，哪些碱基的结论会变，是哪些 reads 造成的，
+结论是否依赖某个参数，哪些靶区在很多样本里都覆盖不足。每个结果都附一份清单，别人可以按清单复算并核对。
 
-**从 BAM 绘制测序深度图，追溯每个位置的深度差异。** 同一份 BAM 换一套过滤条件后，哪些位点的深度会降到 10× 以下？DepthTrace 可以叠加显示两套规则的结果，列出改变计数的比对记录，并导出证据表和复算清单。
+- **一个文件，没有依赖**：Go 编写，解压即用，Linux、macOS、Windows；读 CRAM 也不需要别的库。图形界面在本机浏览器里打开，文件不离开你的电脑。
+- **命令行与界面是同一套计算**：`depth` 的选项和输出格式与 PanDepth 相同。
+- **命令名 `depthtrace`**。2.2 及以前叫 `deptrace`（更早叫 `bamdepth`），旧清单和旧规则文件可直接使用，见[从旧版升级](#从旧版升级)。
 
-浏览器界面支持逐碱基或按窗口查看多个样本。命令行支持批量生成 SVG、PDF 和 PanDepth 格式的统计表。两套规则的比较限于同一份 BAM。主程序是单个可执行文件，运行时无需 Python、samtools 或 htslib。
+[English](README.md) · **简体中文** · [示例](examples/README.md) · [更新记录](CHANGELOG.md) · [历史开发计划](docs/roadmap.zh-CN.md) · [MIT 许可证](LICENSE)
 
-## 从源码快速开始
+> [!IMPORTANT]
+> **2.6.0 区域查询提醒**　BAI 或 CSI 损坏或错配时，跨入区域的短读也可能被漏计。分析前请运行 `depthtrace index -check in.bam`。[查看处理方法](#索引与数据文件的核对)
 
-在含有 `go.mod` 的源码根目录运行以下命令。编译需要 Go 1.24 或更高版本。下面的示例适用于 macOS 和 Linux。
+![界面：两套规则的深度、差值和阈值区间](docs/viewer.png)
 
-```sh
-go build -o depthtrace .
-./depthtrace version
-./depthtrace gui
-```
-
-Windows PowerShell 下运行 `go build -o depthtrace.exe .`，然后运行 `.\depthtrace.exe gui`。后文用 `depthtrace` 表示已放入 `PATH` 的程序。直接在源码目录运行时请改用 `./depthtrace`。
-
-如果有 Python 3 和 NumPy，还可以用随附的[模拟示例](examples/README.md)复算旧版清单，并查看模拟区域的深度图。
-
-```sh
-DEPTHTRACE="$PWD/depthtrace" sh examples/run_example.sh
-./depthtrace plot -i examples/demo/scenario.bam -R chrS:1-120000 -o scenario.svg
-```
-
-## 从 deptrace 迁移到 DepthTrace
-
-2.2.1 是改名兼容版，沿用 2.2.0 的算法和计数规则。2.0 及以前版本使用 `bamdepth`，2.1.0 和 2.2.0 使用 `deptrace`。
-
-- 把脚本中调用本软件的命令从 `deptrace` 改为 `depthtrace`。子命令和选项保持不变。macOS 应用名为 `DepthTrace.app`。
-- 环境变量前缀改为 `DEPTHTRACE_`，例如 `DEPTHTRACE_LANG=en` 和 `DEPTHTRACE_NOASM=1`。未设置新变量时，程序回退到对应的 `DEPTRACE_*` 旧变量。
-- 规则、计数和清单仍使用 `deptrace-policy/1`、`deptrace-counting/3` 和 `deptrace-manifest/2`。比较结果的轨道和证据文件沿用原有头部，保留其中的旧名称，以便核对历史摘要。请保留旧清单和结果文件原样，用 `depthtrace replay -manifest review/manifest.json` 复算已有的比较结果。
-- 本文截图和示例图来自旧版，可能显示旧名称。下列性能和验证数据来自 2.2.0 及更早版本。
-
-## 历史性能对比（2.2.0 与 2.1.0）
-
-在同一台 2 核云主机上轮流运行 2.2.0 和 2.1.0，逐项核对输出。下表列出四个模拟数据集分别使用 1 和 2 个线程时的提速倍数，每项取 3 次运行的中位数。完整表格见下文「2.2.0 性能测试细节」。
-
-| 工作 | 比 2.1.0 快 |
+| 我想…… | 用 |
 |---|---|
-| 窗口统计（`depth -w`） | 1.7–2.6 倍 |
-| 窗口统计，只计碱基质量 ≥ 20（`-bq 20`） | 2.7–3.9 倍 |
-| 逐位点深度（`depth -a`） | 2.6–3.5 倍，文件小约 40%，内存约减半 |
-| 建索引（`index`） | 2.2–3.1 倍 |
-| 规则对比（`compare`） | 1.7–2.6 倍；两套规则只差碱基质量时 2.1–6.6 倍 |
-| 批量出图 100 张（`plot`） | 1.8–2.3 倍 |
-| 图形界面：整条染色体第一次显示 | 2.1–2.4 倍 |
-| 图形界面：看过之后换 MAPQ、flag、窗口大小 | 17–58 倍（整条 10–20 Mb 染色体约 30 毫秒）；打开规则对比 7–14 倍 |
+| 统计深度、覆盖度（全基因组、窗口、BED、基因、逐碱基） | `depthtrace depth` |
+| 在浏览器里看深度、放大、换过滤条件 | `depthtrace`（图形界面） |
+| 命令行出图（SVG / PDF） | `depthtrace plot` |
+| 比较两套计数规则，看差在哪里、为什么、是哪些 reads | `depthtrace compare`，之后 `intervals`、`figure`、`evidence` |
+| 知道低覆盖的结论是否依赖某个参数 | `depthtrace scan` |
+| 在一批样本里找重复低覆盖的靶区和异常样本 | `depthtrace cohort` |
+| 比较同一批 reads 的两份比对结果 | `depthtrace bamdiff` |
+| 复算、核对别人的结果 | `depthtrace replay`、`verify` |
+| 核对索引文件是否与数据文件相符 | `depthtrace index -check` |
+| 确认程序在我的电脑上算得对 | `depthtrace selftest` |
 
-计数规则仍为 `deptrace-counting/3`，命令和选项不变，旧清单可以直接复算。x86-64 以外的 CPU（包括 Apple 芯片）用通用代码，提速会小一些，见「限制」。
+每个命令都有 `-h`；英文帮助设 `DEPTHTRACE_LANG=en`。
 
-**2.1 版**按外部评审意见改进：界面与命令行同一复算标准（`replay`、`verify`、结果包），输入内容身份（`-identity`、`record_key`），配对重叠与过滤的交互有明确定义（`mate_transfer`，正负贡献分列），碱基质量阈值（`-bq`），不可判断属性的敏感性（`compare -sensitivity`），跨工具对照（`depthtrace recipe`），英文帮助和可复现示例（`examples/`）。
+## 安装
 
-![旧版界面截图](screenshot.png)
+从本仓库获取代码后，可按[源码编译说明](#从源码编译)构建程序。已有安装包时，按下方平台说明安装。装好后运行一次 `depthtrace selftest`：程序在本机生成一份模拟 BAM，把全部功能跑一遍并与应有的结果逐项对照。
 
-![旧版的 8 种图形样式](styles.png)
+- **Linux**（x86-64、ARM64；不需要 root）：`tar xzf depthtrace-v2.6.0-linux.tar.gz && sh depthtrace-v2.6.0-linux/install.sh`。
+  装到 `~/.local/bin/depthtrace`，并在应用菜单加图标。不安装也能直接运行包里的可执行文件。
+- **macOS**（11 及以上，Intel 与 Apple 芯片通用）：解压后打开「终端」，输入 `sh ` 再把 `install.sh` 拖进窗口，回车。
+  程序没有苹果开发者证书签名和公证，浏览器下载的文件带“隔离”标记，直接运行会被系统拦截或终止（`killed`）；脚本只对这个应用去掉该标记。
+  不用脚本的做法见包里的「安装说明.txt」。
+- **Windows**（10 及以上，x86-64）：双击 `depthtrace-v2.6.0-windows-amd64.exe` 打开界面；命令行里直接当命令用。没有代码签名，
+  SmartScreen 提示时点「更多信息 → 仍要运行」。
 
-## 为什么快
+远程服务器上用界面：服务器运行 `depthtrace gui a.bam`，本地 `ssh -L 8765:127.0.0.1:8765 用户名@服务器`，再打开终端里显示的带令牌的链接。
 
-| 做法 | 说明 |
+## 计算深度
+
+```bash
+depthtrace depth -i in.bam -o out                        # 每条染色体
+depthtrace depth -i in.bam -w 1000 -o out                # 1 kb 窗口
+depthtrace depth -i in.bam -w 10000 -step 2000 -o out    # 滑动窗口：10 kb 窗口，每 2 kb 一个
+depthtrace depth -i in.bam -b targets.bed -o out         # BED 区域
+depthtrace depth -i in.bam -g genes.gff3 -o out          # 基因（默认 CDS）
+depthtrace depth -i in.bam -a -o out                     # 每个碱基（含 0；-S 只写深度 > 0 的）
+depthtrace depth -i in.bam -R chr17:7.56M-7.6M -a -stdout | head   # 区域，输出到屏幕
+depthtrace depth -i in.bam -w 1000 -r ref.fa -c -o out   # 加 GC 含量
+```
+
+输出为 PanDepth 格式的 `out.chr.stat.gz`、`out.win.stat.gz`、`out.bed.stat.gz`、`out.gene.stat.gz`、`out.site.gz`，都可以用 `zcat`、`tabix` 读。
+
+没有索引时会先建一个，也可以单独建：`depthtrace index in.bam`（写 `.bai`，染色体超过 512 Mb 时写 `.csi`，CRAM 写 `.crai`）。
+
+### 索引与数据文件的核对
+
+索引缺了几行、属于另一个文件，或者有一个数字写错时，看上去仍然正常，但查询会落到别处，那里的 reads 就从结果里消失。所以索引只用来找位置，对不对由数据文件说了算：
+
+1. **打开文件时**：索引列出的各部分能否接成整个文件；编号、坐标和偏移是否彼此一致；CRAM 还核对切片头。
+2. **计算时**：文件是排好序的，读到的记录本身就能说明有没有漏。每段都从区间之前的一条读到区间之后的一条，中间不断开；下一段从上一段停下的那条记录接着读；
+   伸进下一段的 read 必须也在下一段的索引范围内。这样，**从开头算起的整条序列和整个文件不会漏掉 read**，也不必多读一遍。
+   只算某个区域时，区域内开始的 reads 同样全部核对，区域前面紧邻的那一批记录也核对。
+3. **要求时**：`-check-index full` 先用文件中的每一条记录核对索引，再计算（多读一遍文件）。`depthtrace index -check in.bam` 只核对，不符时退出码为 1。
+
+发现不符时，说明在哪里，按数据文件重新建立索引并从头计算，结果与使用正确索引时相同；图形界面里也会自动这样做，并显示提示。新索引只放在内存里：原来的索引文件不改动，旁边也不写新的。
+运行 `depthtrace index in.bam` 才更新，这时旁边另一种格式的索引（`.csi` 或 `.bai`）如果也不符，会一并更新。清单的 `index_use` 记录实际用了哪个索引、核对到什么程度、是否重建、哪些索引文件没有采用及原因。
+
+**2.6.0 已知限制**　BAI 或 CSI 损坏或错配时，区域查询可能漏计从区间左侧伸入的比对。普通短读、长读和剪接比对都可能受影响。模拟测试中，50 个位置的深度从 20× 误算为 19×。
+
+先运行 `depthtrace index -check in.bam` 只读核查。发现异常后确认输入文件，在工作副本上重建索引，再次检查并重算受影响的区间。若保留可疑索引，每个读取比对数据的命令均需显式指定 `-check-index full`。`compare` 的全检设置不会自动传递给 `figure`、`intervals`、`evidence` 或 `replay`。内存中重建索引不会修正磁盘上的旧索引。
+
+只缺未比对 reads 的索引照常使用，因为结果不受影响。
+
+常用过滤（全部见 `depth -h`，定义见[计数规则](#计数规则)）：
+
+| 选项 | 含义 |
 |---|---|
-| 用索引只读需要的区域 | 读取 `.bai` / `.csi`，用 bin + 线性索引（CSI 用 loffset）裁剪，只解压与当前区域重叠的 BGZF 块 |
-| 一个线程同时解压 4 个块 | DEFLATE 的每个符号都要等前一个解完才知道从哪里开始，单独解一个块时 CPU 大部分时间在等待。BGZF 的块互相独立，所以每个线程把 4 个块的解码步骤交错排在同一个循环里，循环里几乎没有取决于数据的分支。支持 AVX2 和 BMI2 的 x86-64 CPU（2013 年以后的多数机型）用汇编；Apple 芯片、ARM 和更老的 CPU 用同样算法的通用代码，会慢一些。每块的 CRC-32 都核对 |
-| 差分数组算深度 | 每个比对块只做两次加减（起点 +1，终点 −1），再一次前缀和，复杂度 O(reads + 碱基数)，不是 pileup；前缀和、窗口统计、阈值计数一次处理 8 个位置（AVX2） |
-| 按位集合处理碱基质量 | 设了 `-bq` 时，一条 read 计入的位置散成许多小段；改为每个位置一个二进制位，质量比较一次 32 个碱基，扣除配对重叠、两套规则求差、按窗口计数都是整字的位运算 |
-| 区间级并行，内存与基因组大小无关 | 区域切成多个任务（短读长约 64 kb–2 Mb，长读长更大），单条染色体也能用满所有核心；每个任务只用自己窗口大小的数组。文本格式化和压缩也在各任务里完成，最后只按顺序写文件 |
-| 按内容规律压缩输出 | 输出的 `.gz` 默认级别 1，用自写的编码器。逐位点深度和 `compare` 的逐碱基轨道每行都由上一行变化而来，直接写出压缩序列、不做匹配搜索，比通用压缩的级别 9 还小（逐位点约小 24%，轨道合计小 10–20%） |
-| 比对摘要（图形界面） | 看过的区域，每条比对在内存里留约 8 字节的摘要（起点、MAPQ、flag、比对块；用到一致度、比对长度、唯一比对或配对重叠时再加几项，第一次用到时要再读一遍）。之后平移、缩放、换过滤条件、换窗口大小、开规则对比都由摘要计算，不再读 BAM。只有碱基质量过滤每次都要读 BAM |
-| 解压块缓存 | 碱基质量过滤的重复查询，以及批量出图时重叠、很近的区域，共用已解压的块（`plot -cache`，默认 64 MB；区域互不相干时自动不用）。缓存和摘要都与文件内容绑定，磁盘上的文件被替换后自动失效 |
-| 一次读取，多份输出 | `plot` 的图、逐碱基文本和窗口统计只读一遍 BAM，多个样本、多张图并行计算；`compare` 一次解压同时按两套规则计数 |
-| 性能剖析 | `depth`、`plot`、`compare` 加 `-profile`，结束时报告解压的块数（含重复解压）和速度、读取字节、缓存命中、各阶段用时和峰值内存 |
+| `-q 20` | MAPQ ≥ 20 |
+| `-bq 20` | 只计碱基质量 ≥ 20 的碱基 |
+| `-x 1796` | 排除含任一 flag 的 reads（默认：未比对、次要、QC 失败、重复） |
+| `-u` | 只用唯一比对的 reads：去掉 MAPQ 0、次要比对和标为多重比对的（NH>1、XS≥AS……） |
+| `-P` | 每条 read 只用主比对（PacBio / ONT 常用） |
+| `-minid 90 -minlen 1000` | 一致度 ≥ 90%，比对长度 ≥ 1 kb |
+| `-s` | 配对 reads 的重叠处只计一次（`-s=first`：与 `samtools depth -s` 相同的定义） |
+| `-J` | CIGAR 缺失 D 也计入 |
+| `-t 8` | 最多用 8 个线程；结果与线程数无关。不写时用全部可用的核，见[在 Linux 服务器上](#在-linux-服务器上) |
+| `-check-index full` | 先用每一条记录核对索引，见[上面](#索引与数据文件的核对) |
 
-图形界面的内存上限用 `gui -cache` 设置（默认 512 MB，其中 3/4 用于比对摘要、1/4 用于解压块；`-cache 0` 两者都关闭）。
+### CRAM
 
-## 2.2.0 性能测试细节
+所有命令的 `-i` 都可以直接给 CRAM（2.1、3.0、3.1，包括 3.1 的全部压缩方法），图形界面里也直接打开。同一批记录存成 BAM 或 CRAM，各命令的结果相同。
 
-`bench/fair_matrix.py` 固定输出项目、核对结果一致，再比较时间和资源。以下在开发用的 2 核 x86-64 云主机（2.3 GHz，支持 AVX-512）上测得，3 次取中位数；这台虚拟机的重复误差约 ±15%。数据都是模拟的：
-
-- 短读长：`testdata/bigbench_gen.py`，20 Mb、30×、150 bp，序列和质量完全随机（最难压缩，BAM 602 MB）；`testdata/realbench_gen.py`，同样规模，reads 取自同一条参考序列、质量按 NovaSeq 分档（更接近真实数据，233 MB）。
-- 长读长：`testdata/longread_gen.py`，10 Mb、30×、读长中位数约 12 kb、1% 为 100–300 kb 的超长 reads（397 MB）；另一个同规模的文件碱基质量呈钟形分布（312 MB）。
-
-**2.2.0 对 2.1.0**（秒；依次为短读长 602 MB、短读长 233 MB、长读长 397 MB、长读长 312 MB；完整结果：`bench/results/fair_matrix_2.2.0.md`）：
-
-| 工作 | 1 线程：2.1.0 → 2.2.0 | 2 线程：2.1.0 → 2.2.0 |
-|---|---|---|
-| `depth -w 1000` | 2.78→1.43、1.88→0.92、1.93→0.78、1.98→0.80 | 1.49→0.82、1.25→0.56、1.13→0.45、1.28→0.57 |
-| `depth -w 1000 -bq 20` | 6.01→1.84、3.30→1.15、3.80→0.98、3.23→1.18 | 2.67→0.97、1.78→0.60、2.21→0.71、2.35→0.72 |
-| `depth -a` | 5.67→1.94、4.23→1.54、3.77→1.08、3.55→1.08 | 3.29→1.29、2.43→0.80、2.03→0.67、2.20→0.71 |
-| `index` | 4.12→1.58、2.65→0.85、2.34→0.82、2.32→1.01 | 2.24→1.04、1.42→0.57、1.36→0.46、1.42→0.55 |
-| `compare` 默认 vs `q=30,P`，逐碱基轨道 | 4.10→2.25、2.95→1.38、5.67→2.25、5.89→2.25 | 2.48→1.29、1.84→0.89、3.49→1.38、3.35→1.27 |
-| `compare` 默认 vs `bq=20`，1 kb 窗口 | 10.39→2.81、4.68→2.21、10.55→1.59、9.81→1.51 | 5.12→1.72、2.82→1.13、6.18→0.97、6.63→1.08 |
-| `plot` 100 个区域 | 1.02→0.51、0.82→0.36、2.00→1.08、1.95→0.92 | 0.65→0.37、0.53→0.26、1.30→0.73、1.43→0.72 |
-| 界面，整条染色体第一次显示 | | 2.05→0.98、1.38→0.59、1.13→0.48、1.26→0.61 |
-| 界面，再改为 MAPQ ≥ 30 | | 1.91→0.033、1.09→0.032、0.64→0.027、0.59→0.029 |
-| 界面，与 MAPQ ≥ 30 对比 | | 2.09→0.15、1.48→0.18、0.76→0.11、0.74→0.10 |
-
-提速主要来自把一个核心里原本空闲的执行单元用满，所以同一物理核的另一个超线程也在忙时，提速会比上表小。
-
-**2.2.0 的其他工作**（短读长 602 MB，2 线程）：
-
-| 工作 | 结果 |
-|---|---|
-| 两套规则（默认 vs MAPQ≥30 + 主比对，1 kb 窗口）：跑两次 `depth`，对一次 `compare` | 1.75 s / CPU 3.28 s / 43 MB / 解压 40,684 块，对 1.22 s / CPU 2.28 s / 87 MB / 21,415 块；2 万个窗口的 A、B 深度和完全相同。`compare` 少解压一半、快约 30%，代价是内存加倍、输出更大 |
-| 冷 / 热页缓存（`depth -w 1000`；`compare`） | 1.14 / 0.93 s；1.53 / 1.22 s。`posix_fadvise` 只能清掉虚拟机自己的页缓存，宿主机的缓存仍在，真正从磁盘读会更慢：现在 2 个线程每秒处理约 0.7 GB 的 BAM，已超过 SATA 固态硬盘和多数网络盘的读取速度，这时瓶颈是磁盘 |
-| 界面固定查询序列：12 个依次平移 125 kb 的 500 kb 视图 | `-cache 0`：p50 31 ms、p95 42 ms；512 MB：p50 17 ms、p95 50 ms。同样视图换过滤条件：33 ms 对 8 ms。同样视图再看一次由结果缓存直接返回（3 ms） |
-| 取消整条染色体的任务 | `-cache 0`：内存 12 → 41 → 13 MB；512 MB：16 → 52 → 40 MB，其中 27 MB 是保留的比对摘要。任务和 goroutine 都回到原来数量 |
-| 批量出图 100 张（SVG + 逐碱基文本） | 缓存关 0.37 s / 31 MB；64 MB 0.29 s / 146 MB；256 MB 0.39 s / 308 MB；图和数据逐字节相同。时间差别接近测量误差，内存差别是实在的 |
-| 逐位点输出 2000 万行 | 任何 `-zlevel` 都是 1.0–1.3 s、37.5 MB、内存约 45 MB；2.1.0 为 3.1 s / 66 MB（级别 1）和 5.7 s / 49 MB（级别 5）；解压后内容相同 |
-| 线程 1 → 2 | 加速 1.5–1.8 倍（短读长、长读长、2 万个分散 BED 区间、5000 个重叠 BED 区间、长读长 `compare`）；8–32 线程需要在多核服务器上用同一脚本测 |
-| “每块只解压一次” | 短读长成立：重复解压 67 / 20,275 块（0.3%）。长读长不完全成立：跨任务边界的 reads 让边界块被相邻任务各解压一次，2 线程时重复 654 / 8,288 块（7.9%），`compare` 13% |
-
-所有命令和图形界面默认用全部 CPU 核，可以用 `-t`（或 `-threads`）限制，见下文「线程数」。整条染色体视图需要解压该染色体的全部数据，耗时主要取决于 BAM 大小；放大后只读取所需区域，基本是即时的。没有在同一台机器上与 samtools、mosdepth、PanDepth 对比速度。
-
-## 运行打包后的程序
-
-以下是 2.2.1 的打包文件名和使用方法。源码编译和打包命令见文末。
-
-| 系统 | 文件 | 打开方式 |
-|---|---|---|
-| macOS 11+（Apple 芯片和 Intel 通用） | `depthtrace-v2.2.1-macOS.zip` | 解压后将 `DepthTrace.app` 拖进「应用程序」，双击打开 |
-| Linux x86_64 / ARM64 | `depthtrace-v2.2.1-linux.tar.gz` | 解压后运行 `sh install.sh`，应用菜单里会出现「DepthTrace」 |
-| Windows 10/11 x86_64 | `depthtrace-windows-amd64.exe` | 双击打开 |
-
-三个平台的界面、画图和命令行功能完全相同。打开后会自动在浏览器里显示界面，程序本身在后台运行。
-
-- **macOS**：第一次打开时，在「应用程序」里右键这个应用，选「打开」，再点「打开」。macOS 15 及以上如果还是打不开，到「系统设置 → 隐私与安全性」页面底部点「仍要打开」。本应用没有苹果开发者证书签名，所以只需这样允许一次。没有窗口和 Dock 图标；再次双击会直接打开已在运行的页面。命令行用法见压缩包里的「安装说明.txt」。
-- **Linux**：`tar xzf depthtrace-v2.2.1-linux.tar.gz && cd depthtrace-v2.2.1-linux && sh install.sh`，不需要 root，会安装 `~/.local/bin/depthtrace` 和菜单图标；`sh install.sh --uninstall` 卸载。服务器上不安装也能直接用：`./depthtrace-linux-amd64 gui ...` 或 `./depthtrace-linux-amd64 plot ...`。
-- **Windows**：双击 exe，会出现一个显示网址的黑色窗口并自动打开浏览器，关闭这个窗口即退出。
-- **退出**：点页面右上角的「退出」。从 macOS 应用或 Linux 菜单启动时，关闭浏览器页面 5 分钟后也会自动退出。
-- 也可以直接带上文件：`depthtrace gui -r ref.fa -g genes.gff3 a.bam b.bam`（`-r` 参考基因组，`-g` 基因注释，都可省略）。
-
-### 在远程服务器上用图形界面
-
-BAM 通常在服务器上，不需要下载到本地：
+**大多数规则不需要参考序列。** 深度只取决于位置、CIGAR、flag、MAPQ、碱基质量和标签，这些都能直接读出，不必恢复序列，所以也更快。
+需要参考的只有用到序列的步骤：`-minid`（CRAM 通常不存 NM，要由参考算出）、证据（`-evidence`、`evidence`）和记录摘要（`-identity records`）。
+这时用 `-r` 给出比对时使用的参考，界面里点「参考基因组」：
 
 ```bash
-# 服务器上
-./depthtrace-linux-amd64 gui -t 16 /data/sample.bam
-# 本地电脑（终端里会显示具体端口和链接）
-ssh -L 8765:127.0.0.1:8765 用户名@服务器
+depthtrace depth   -i in.cram -w 1000 -q 20 -o out                      # 不需要参考
+depthtrace depth   -i in.cram -minid 98 -r GRCh38.fa -o out           # 一致度要用到参考
+depthtrace compare -i in.cram -b targets.bed -A default -B q=30,P,s -T 20 -evidence -r GRCh38.fa -o cmp
 ```
 
-然后在本地浏览器打开终端里显示的链接（带 `?token=…`）。令牌防止同一台服务器上的其他人访问你的文件；默认只监听 127.0.0.1。如需局域网直接访问，可用 `-host 0.0.0.0`，链接里仍然带令牌。
+- 参考会被核对：每个切片用到的片段与 CRAM 里记录的 MD5 比较，切片没有 MD5 时核对整条序列与头部的 M5。名称、长度或 MD5 不符时说明是哪条序列并停止。
+- 没有给 `-r` 时，依次找头部 `UR` 指向的本地文件和 samtools 的本地缓存（`REF_CACHE`、`REF_PATH` 里的目录）。程序从不联网下载。
+- 参考可以是普通 FASTA，或用 `bgzip` 压缩的 `.fa.gz`。
+- BAM 里没有 NM 标签的 reads，存成 CRAM 再读出时会带上由参考算出的 NM（samtools 也是这样），`-minid` 对它们就从“无法判断”变成可以判断。
 
-不想开图形界面时，直接在服务器上用 `depthtrace plot` 出图（见下文），将 SVG / PDF 保存到服务器上的输出目录。
-
-### 线程数
-
-`depth`、`plot`、`index`、`gui`、`compare`、`evidence`、`replay` 都有 `-t`（也可以写 `-threads`）：
-
-- 默认用全部 CPU 核；`-t 0` 也表示全部。
-- 设了以后程序最多占用这么多个 CPU 核（包括输出压缩），适合在多人共用的服务器上限制占用，例如 `-t 8`。
-- 最多为 CPU 核数的 4 倍，超过时自动减到 4 倍并给出提示。
-- 结果与线程数无关：同样的输入，`-t 1` 和 `-t 64` 的输出逐字节相同。
-- 图形界面里点状态栏的「N 线程」可以随时修改（例如从 macOS 应用或 Linux 菜单启动、没有命令行可用时），设置保存在浏览器里，下次打开自动使用；如果启动时用 `-t` 指定了线程数，则以命令行为准。
-
-## 图形界面
-
-- **添加 BAM**：用内置文件浏览器选择（Ctrl/⌘ 多选），或把路径粘贴到输入框后回车。没有索引的 BAM 点「建立索引」即可，会生成 `.bai`；有长度超过 512 Mb 的染色体时生成 `.csi`，例如小麦。目录不可写时索引只保存在内存里。
-- **导航**：在区域框输入 `chr1`、`chr1:1,000,000-2,000,000`、`chr1:1.5M-2M`；拖动选择区域放大，滚轮缩放，Shift+拖动平移，双击缩小，顶部染色体条可单击或拖动；「全基因组」把所有染色体拼接显示，单击某条染色体进入。
-- **Bin**：勾选「自动」时每个像素约对应一个 bin，放大到足够近就自动变成逐位点，显示为柱状。手动设置 bin（如 1 kb）后缩小视图，一个像素会包含多个 bin，这时浅色范围带显示这些 bin 均值的最小到最大值，不会丢失尖峰。
-- **过滤**：工具栏有 MAPQ 下限和「比对类型」下拉框：全部比对 / **唯一比对** / **最优比对**（每条 read 只用主比对，三代测序常用）/ 唯一+最优。「过滤 ▾」里还可以设**一致度**、**比对长度**和**碱基质量**下限、排除 flag（默认 1796）、必须包含的 flag、缺失位点是否计入（`-J`）、配对 reads 重叠部分只计一次（`-s`），以及 MAPQ = 255、无法判断一致度、没有碱基质量的 reads 是保留还是去除。各项的含义见下文「计数规则」和「比对质量过滤」。
-- **规则对比**（工具栏「对比 ▾」）：勾选「启用对比」后，规则 A 是工具栏当前的过滤条件，规则 B 在弹出框里设（可一键设为 A、A + MAPQ≥30、A + 最优比对，或「A，不可判断→去除」做敏感性检查），再设覆盖阈值 T。每个样本画出 A（彩色）和 B（灰色）两条深度，下方的 Δ 轨道向上是只按 A 计数的深度、向下是只按 B 计数的深度，黑线是净差 A − B。底部「规则对比」页列出每个样本的 A/B 平均深度、中位数、覆盖度、跨过阈值 T 的碱基数和原因组合表（含逐位点的“只在 A / 只在 B 计入”）。
-  - **单击图上某个位置**，列出该位置所在 bin 的精确结果：A、B 深度（单碱基时就是深度本身）、差值 = 只在 A − 只在 B + 计数方式、逐位点正负贡献、可复制的 IGV 位置，以及两套规则计数不同的全部 reads（证据，预览前 300 条，标出总数；「列出当前视图的证据」则是整个视图）。证据表显示比对类型（主 / 补充 / 次要）、只在 A / B 计入的碱基、计入片段、内容记录键和扣除重叠的另一端，悬停看完整内容。
-  - 「导出证据 TSV」下载全量证据；「导出复算清单」按与命令行 `compare` 完全相同的方式计算所选范围的无损结果，清单里记录它们的内容摘要和能重现它们的命令，交给 `depthtrace replay` 逐项核对；「导出结果包」再附上这些无损结果本身（zip），可用 `depthtrace verify` 核对。视图、bin、像素宽度只作为呈现信息记录，不参与核对。
-- **图形样式**（工具栏「样式」下拉框，或「显示」菜单）：
-  | 样式 | 适合 |
-  |---|---|
-  | 自动 | 点少时显示柱状，点多时显示面积 |
-  | 面积 / 阶梯线 | 经典覆盖度轨道，每个 bin 画成水平一段 |
-  | 折线 | 连接各 bin 中心，适合看趋势 |
-  | 点 | 每个 bin 一个点，适合看 CNV、离群值 |
-  | 点+线 | 点数不多时既看数值又看走势 |
-  | 柱状 | 逐位点或 bin 较大时 |
-  | 热图 | 多个样本并排比较，所有样本共用一套色阶 |
-
-  另外可调：线宽、点大小、不透明度、**平滑曲线**（3–61 点移动平均，叠加在原始数据上，适合看 CNV），以及每个样本的颜色（单击文件标签上的色块修改，下次打开仍会保留）。
-- **显示**：分轨或叠加、线性或对数 Y 轴、稳健上限（按 99.5% 分位数，避免少数高峰把曲线压扁，超出部分悬停可看）、统一或固定 Y 轴、轨道高度、深色模式。
-- **基因注释**：右上角「基因注释」加载 GFF3 / GTF / BED（含 BED12，可为 .gz）。深度图下方显示基因结构（粗框为 CDS，细框为 UTR/外显子，箭头表示链方向）；悬停看基因信息，单击放大到该基因；在区域框里直接输入基因名或 ID（如 `TP53`）会出现候选并跳转。染色体名 `chr1`↔`1`、`chrM`↔`MT` 会自动对应。
-- **基因统计**（底部「基因统计」页）：当前视图或全部基因，按 CDS / 外显子 / 整个基因，按基因合并或按转录本（与 PanDepth 相同），列出每个样本的平均深度和覆盖度；可排序、筛选，单击一行跳到该基因，可导出 CSV。适合找缺失、低覆盖的基因。
-- **统计表**：按当前区域逐碱基精确计算平均深度、中位数、P10–P90、覆盖度（≥1/5/10/20/30/50/100×）、均一性（≥0.2× 平均深度的比例）、最小、最大、SD、reads 数。
-- **深度分布**：各深度的碱基比例，或累积曲线（≥X）。
-- **GC 含量**：加载参考基因组 FASTA 后可显示 GC 轨道和 GC-深度散点图（对应 PanDepth 的 `-c`），用于检查 GC 偏好或污染。
-- **导出**：PNG（2 倍分辨率）、SVG（矢量，可在 AI/Inkscape 中编辑），默认同时下载当前区域所有碱基的深度 `.depth.txt`（格式见下文「逐碱基深度文本」，「导出 ▾」里可以关掉；浏览器第一次可能询问是否允许下载多个文件）；当前视图的完整分辨率数据可导出为 PanDepth `win.stat`（窗口大小和步长可在「导出 ▾」里设，留空为当前 bin、不重叠）、bedGraph（IGV 可直接加载）、带最小/最大深度的明细表、逐位点深度（含或不含 0）、多样本矩阵，可选 BGZF 压缩（可用 tabix 建索引）；统计表可导出为 CSV。
-
-## 命令行出图（depthtrace plot）
-
-不需要浏览器，在没有图形界面的 Linux 服务器上也能画出和界面完全一样的图，适合批量出图和写报告。输出 SVG（矢量，可在 Illustrator / Inkscape 里编辑，中文正常）或 PDF（矢量，图中文字为英文）。每张图旁边还会写一个同名的 `.depth.txt`，包含图中区域所有碱基的深度；用 `-w` 设了窗口大小时再写一个 `.win.txt` 窗口统计。
-
-![旧版命令行出图示例](plot_example.png)
+## 比较两套规则
 
 ```bash
-# 一个区域、两个样本，带 GC 和基因轨道
-depthtrace plot -i normal.bam -i tumor.bam -R chr17:7,560,000-7,600,000 -g genes.gff3 -r ref.fa -c -o fig.svg
-# 按基因批量出图（每个基因一张，自动留边、高亮该基因），生成 figs/index.html 总览
-depthtrace plot -i a.bam -i b.bam -g genes.gff3 -G TP53,BRCA1,EGFR -o figs/
-depthtrace plot -i a.bam -g genes.gff3 -G @gene_list.txt -style point -smooth 15 -o figs/
-# BED 中每个区域一张图，PDF 格式
-depthtrace plot -i a.bam -b targets.bed -format pdf -o figs/
-# 整条染色体看拷贝数：点 + 平滑曲线（超过 1 Mb，逐碱基深度自动压缩为 chr8.depth.txt.gz）
-depthtrace plot -i a.bam -R chr8 -style point -smooth 15 -o chr8.svg
-# 10 kb 窗口、2 kb 步长的滑动窗口：图上每个点是一个 10 kb 窗口，另写 cnv.win.txt
-depthtrace plot -i normal.bam -i tumor.bam -R chr8 -w 10000 -step 2000 -o cnv.svg
+depthtrace compare -i in.bam -b targets.bed -A default -B q=30,P,s -T 20 -g genes.gff3 -evidence -fig svg -o cmp
 ```
 
-**逐碱基深度文本**：`fig.svg` 旁边的 `fig.depth.txt`，每个碱基一行（深度为 0 的也写），每个样本一列，列名与图例相同：
-
-```
-#Chr	Pos	normal	tumor
-chr17	7560001	35	41
-chr17	7560002	36	41
-```
-
-- 坐标从 1 开始，深度按图上相同的过滤条件计算；某个 BAM 里没有这条染色体时该列写 `NA`（不写 0，以免误当成没有覆盖）。
-- 区域不超过 1 Mb 时写纯文本（Excel 也能打开）；更长时写 `.depth.txt.gz`（BGZF，可用 `zcat` 查看、`tabix -s1 -b2 -e2` 建索引）。用 `-text txt` / `gz` 指定格式，`-text no` 不写。
-- 批量出图时 `index.html` 里每张图旁边有对应文本的链接。
-
-**窗口统计**：用 `-w` 设窗口大小（可加 `-step` 步长）时，图上每个点就是一个窗口的平均深度，旁边写 `fig.win.txt`，每个窗口一行。窗口的排法与 `depth -w -step` 相同（见下文「窗口和步长」）。一个样本时列与 PanDepth `win.stat` 相同；多个样本时每个样本 4 列，列名前加样本名（`normal_CoveredSite`、`normal_TotalDepth`、`normal_Coverage(%)`、`normal_MeanDepth`…），没有这条染色体的样本写 `NA`，加 `-r -c` 时最后一列为 GC(%)。窗口超过 100 万个时写 `.win.txt.gz`。滑动窗口（步长小于窗口）在图上画在每个窗口中间、步长那么宽的一段，正好铺满整个区域。
-
-| 选项 | 含义 | 默认 |
-|---|---|---|
-| `-i` | 输入 BAM，可重复，每个样本一条轨道 | |
-| `-R` / `-b` / `-G` | 区域（可多个）/ BED 文件（每行一张图）/ 基因名或 `@文件`（需要 `-g`） | |
-| `-o` | 单张图写 `x.svg` 或 `x.pdf`；多张图写入目录，并生成 `index.html` 总览 | 当前目录 / `depthtrace_plots` |
-| `-text` | 逐碱基深度文本：`auto`（≤1 Mb 纯文本，更长 .gz）/ `txt` / `gz` / `no` | auto |
-| `-style` | `auto` `area` `step` `line` `point` `pointline` `bar` `heat` | auto |
-| `-w` | 窗口大小 (bp)：图上每个点统计的范围，并写 `.win.txt`；0 为自动（约每像素一个 bin，不写 `.win.txt`） | 0 |
-| `-step` | 窗口步长 (bp)，小于 `-w` 时为重叠的滑动窗口（同 bedtools makewindows `-s`） | 等于 `-w` |
-| `-smooth` | 叠加移动平均平滑曲线（点数） | 不叠加 |
-| `-width` / `-height` | 图宽 / 每条轨道高度（像素） | 1200 / 自动 |
-| `-layout` | `stack` 分轨，`overlay` 叠加 | stack |
-| `-y` / `-ymax` / `-log` | Y 轴上限 `robust` / `max` / `shared`，固定上限，对数轴 | robust |
-| `-colors` / `-names` | 各样本颜色、显示名（逗号分隔） | 默认配色 / @RG SM |
-| `-g` / `-pad` | 基因注释（画基因轨道）/ `-G` 时两侧留边比例 | / 0.1 |
-| `-r` + `-c` | 参考 FASTA，画 GC 含量轨道 | |
-| `-theme` / `-lang` | `light` / `dark`，图中文字 `zh` / `en` | light / zh |
-| `-q -x -incl -J -s` | 过滤，与 `depth` 相同 | |
-| `-t`（`-threads`） | 线程数，同 `depth` | 全部 CPU 核 |
-| `-u` `-P` `-minid` `-minlen` | 唯一比对、最优比对、一致度、比对长度，与 `depth` 相同 | |
-| `-mapq255` / `-noid` | MAPQ = 255、无法判断一致度的 reads：`keep` / `drop`，与 `depth` 相同 | keep / keep |
-| `-bq` / `-noqual` | 最小碱基质量；没有碱基质量的 reads `keep` / `drop`，与 `depth` 相同 | 0 / keep |
-| `-cache` | 解压块缓存 (MB)：多张图的区域重叠或很近时，不再重复解压同一 BGZF 块（区域互不相干时不使用）；0 = 关闭 | 64 |
-| `-zlevel` | `.gz` 输出的压缩级别 1–9，同 `depth` | 1 |
-| `-profile` | 结束时输出性能剖析 | |
-
-## 命令行统计（与 PanDepth 相同的选项字母和输出格式）
-
-```bash
-# 每条染色体统计（等同 pandepth -i in.bam -o out）
-depthtrace depth -i in.bam -o out                # → out.chr.stat.gz
-# 1 kb 窗口 + 染色体统计
-depthtrace depth -i in.bam -o out -w 1000        # → out.win.stat.gz, out.chr.stat.gz
-# 滑动窗口：10 kb 窗口、每 2 kb 一个（同 bedtools makewindows -w 10000 -s 2000）
-depthtrace depth -i in.bam -o out -w 10000 -step 2000
-# BED 区域统计（如外显子）
-depthtrace depth -i in.bam -o out -b exome.bed   # → out.bed.stat.gz
-# 按基因统计（等同 pandepth -g；默认 CDS，每个转录本一行）
-depthtrace depth -i in.bam -o out -g genes.gff3            # → out.gene.stat.gz
-depthtrace depth -i in.bam -o out -g genes.gtf -f exon -gene   # 外显子，按基因合并转录本
-# 带 GC 含量的窗口统计
-depthtrace depth -i in.bam -o out -w 1000 -r ref.fa -c
-# 逐位点深度（含 0，相当于 samtools depth -a）；-S 只输出深度>0 的位点
-depthtrace depth -i in.bam -o out -a -R chr1:1-5000000
-# 只给 -R：每个区域一行统计（格式同 bed.stat）
-depthtrace depth -i in.bam -o out -R chr1:1-5,000,000 -R chr2   # → out.region.stat.gz
-# 直接输出到屏幕或管道
-depthtrace depth -i in.bam -R chr2 -w 100000 --stdout | less
-# 只用唯一比对的 reads（短读长；要更严格再加 -q 30）
-depthtrace depth -i in.bam -o out -w 1000 -u
-# 三代测序：每条 read 只用最优比对，MAPQ≥20，一致度≥90%，比对长度≥1 kb
-depthtrace depth -i ont.bam -o out -w 10000 -P -q 20 -minid 90 -minlen 1000
-# 只计碱基质量 ≥ 20 的碱基（同 samtools depth -q 20）
-depthtrace depth -i in.bam -o out -w 1000 -bq 20
-# 同时写复核清单：输入文件指纹、完整计数规则（含默认值）、各输出文件的内容摘要
-depthtrace depth -i in.bam -o out -w 1000 -q 20 -manifest out.manifest.json
-# 只建索引
-depthtrace index -t 8 in.bam
-```
-
-| 选项 | 含义 | 默认 |
-|---|---|---|
-| `-i` / `-o` | 输入 BAM / 输出前缀 | |
-| `-w` | 窗口大小（bp），同 bedtools makewindows `-w` | 不输出窗口 |
-| `-step` | 窗口步长（bp），同 bedtools makewindows `-s`；小于 `-w` 时窗口重叠 | 等于 `-w` |
-| `-b` | BED 区域文件 | |
-| `-a` / `-S` | 逐位点（含 0）/ 逐位点（仅 >0） | |
-| `-R` | 只算指定区域，可多次或逗号分隔 | 全基因组 |
-| `-q` | 最小 MAPQ | 0 |
-| `-x` | 排除含有任一这些 flag 位的 reads | 1796 |
-| `-g` | 基因注释 GFF3 / GTF / BED12（可 .gz），输出 gene.stat | |
-| `-f` | `-g` 统计的特征：`CDS` 或 `exon`（同 PanDepth） | CDS |
-| `-gene` | `-g` 按基因合并所有转录本 | 每个转录本一行 |
-| `-incl` | 只保留含有全部这些 flag 位的 reads（v1.2 起由 `-f` 改名，`-f` 留给 PanDepth 的特征类型） | 0 |
-| `-u`（`-unique`） | 只用唯一比对的 reads | 否 |
-| `-P`（`-primary`） | 每条 read 只用最优比对（主比对），排除次要和补充比对 | 否 |
-| `-minid` | 最小比对一致度，`0.9` 或 `90`（%） | 0（不限） |
-| `-minlen` | 最小比对长度（read 上参与比对的碱基数，bp） | 0（不限） |
-| `-J` | 缺失 (D) 位点计入深度 | 否 |
-| `-s` | 配对 reads 重叠部分只计一次 | 否 |
-| `-mapq255` | 设了 MAPQ 门槛（`-q` > 0 或 `-u`）时，MAPQ = 255（“不可用”）的 reads：`keep` 保留 / `drop` 去除（见「计数规则」） | keep |
-| `-noid` | 设了 `-minid` 时，无法计算一致度的 reads：`keep` / `drop` | keep |
-| `-bq` | 最小碱基质量：M/=/X 中质量低于此值的碱基不计入（同 samtools depth `-q`）；缺失 D 没有碱基，不受影响 | 0 |
-| `-noqual` | 设了 `-bq` 时，没有碱基质量（QUAL 为 `*`）的 reads：`keep`（全部碱基计入）/ `drop` | keep |
-| `-manifest` | 写出 JSON 复核清单（输入指纹、完整规则、参数、输出摘要） | |
-| `-t`（`-threads`） | 线程数，0 为全部 CPU 核；CPU 占用不超过这么多个核（见「线程数」） | 全部 CPU 核 |
-| `-r` + `-c` | 参考 FASTA，在窗口输出中加 GC(%) 列 | |
-| `-fmt` | 窗口格式：`pandepth` / `bedgraph` / `detail`（多最小、最大列） | pandepth |
-| `--stdout` | 结果写到标准输出 | |
-| `-plain` | 输出不压缩的文本 | 输出 BGZF `.gz` |
-| `-zlevel` | `.gz` 的压缩级别 1–9：1 最快；5 使窗口统计等表格小约 1/8，但压缩慢约 4 倍。逐位点深度和 `compare` 的逐碱基轨道用专门的编码，不受级别影响 | 1 |
-| `-cache` | 相邻任务共用的解压块缓存 (MB)，长读长、线程很多时可少解压一些边界块；整文件计算时收益很小 | 0（关闭） |
-| `-profile` | 结束时输出性能剖析 | |
-
-输出格式（Start 为 1-based，与 PanDepth 相同，MeanDepth = TotalDepth / Length）：
-
-```
-#Chr  Length    CoveredSite  TotalDepth  Coverage(%)  MeanDepth            ← chr.stat
-#Chr  Start  End  Length  CoveredSite  TotalDepth  Coverage(%)  MeanDepth  ← win.stat
-#Chr  Start  End  RegionID  Length  CoveredSite  TotalDepth  Coverage(%)  MeanDepth  ← bed.stat
-#Chr  Start  End  GeneID  Length  CoveredSite  TotalDepth  Coverage(%)  MeanDepth    ← gene.stat
-```
-
-只给 `-R` 时写 `region.stat`，列与 bed.stat 相同，RegionID 为 `染色体_起点_终点`。
-
-gene.stat 与 PanDepth 相同：每个转录本（CDS/外显子的上级）一行，Start/End 为这些特征的范围，Length 为特征总长度（不含内含子）。`-w`、`-b`、`-g` 可以同时使用，只读一遍数据。
-
-### 窗口和步长
-
-窗口从每条染色体的起点开始，每隔 `-step` 一个，长 `-w`：`[0, w)`、`[s, s+w)`、`[2s, 2s+w)`…，与 `bedtools makewindows -g 基因组 -w w -s s` 完全相同，染色体末尾的窗口按 bedtools 的做法截短。不加 `-step` 时步长等于窗口，结果与以前相同（PanDepth 格式）。
-
-- 步长小于窗口：窗口重叠（滑动窗口），例如 `-w 10000 -step 2000` 每个碱基属于 5 个窗口。
-- 步长大于窗口：窗口之间留空，只统计窗口内的碱基。
-- 用 `-R` 只算一段区域时，输出与这段区域重叠的窗口，并截到区域内（所以区域起点不是步长的整数倍时，开头几个窗口比 `-w` 短）。
-- 每个碱基最多属于 10 万个窗口（`-w` ÷ `-step` ≤ 100000）。bedGraph 的区间不能重叠，所以滑动窗口不能用 `-fmt bedgraph`。
-
-## 规则对比（depthtrace compare）
-
-同一个区域换一套过滤条件，深度会变多少？变化来自哪些条件、哪些 reads？会不会让某些碱基跌破覆盖阈值？`compare` 一次解压，同时按规则 A 和 B 计数，逐碱基精确比较（不抽样），结果可以回读到具体的 reads，也可以按清单复算。
-
-```bash
-# 规则可以用简写；默认规则 vs “MAPQ≥30 + 只用主比对”，阈值 10× 和 20×
-depthtrace compare -i in.bam -b targets.bed -A default -B q=30,P -T 10,20 -o review/
-# 规则也可以先写成 JSON 文件（所有字段及默认值都写出，便于存档和审阅）
-depthtrace policy -q 20 -P -minid 90 -bq 10 -name strict -o strict.json
-depthtrace compare -i ont.bam -R chr1:1-5,000,000 -w 10000 -A default -B strict.json -o review/
-# 归档用：另记比较区域内全部记录内容的摘要和整个 BAM 的 SHA-256
-depthtrace compare -i in.bam -b targets.bed -A default -B q=30,P -evidence -identity file -o review/
-# 结论在多大程度上依赖不可判断的 reads（MAPQ=255、一致度未知、没有碱基质量）
-depthtrace compare -i in.bam -b targets.bed -A "q=20,minid=0.95" -sensitivity -o sens/
-# 之后只回读感兴趣的区间，列出两套规则计数不同的全部记录
-depthtrace evidence -manifest review/manifest.json -R chr1:1,200,001-1,210,000 -o ev.tsv
-# 按清单复算并核对；verify 只核对结果文件，不复算
-depthtrace replay -manifest review/manifest.json
-depthtrace verify -manifest review/manifest.json
-# 这条规则在 samtools depth / mosdepth / PanDepth 里怎么写，哪些条件写不出来
-depthtrace recipe -A q=30,P,s -i in.bam -R chr1:1-1000000
-```
-
-规则简写用逗号分隔：`q=30`（最小 MAPQ）、`x=3844`（排除 flag）、`incl=1`、`u`（唯一比对）、`P`（最优比对）、`J`（缺失计入）、`s`（配对重叠只计一次）、`minid=0.95`、`minlen=1000`、`bq=20`（最小碱基质量）、`mapq255=drop`、`noid=drop`、`noqual=drop`、`name=…`；`default` 为默认规则。没写的条件取默认值，而不是沿用另一套规则。
-
-**差值怎么分解**：逐碱基 Δ(x) = D_A(x) − D_B(x)。记录在规则 P 下的**贡献** c_P 是它在 D_P 里加上的那些参考位置：不满足 P 时为空；满足时为计入的比对块（M/=/X 中碱基质量不低于门槛的碱基，规则计入缺失时加上 CIGAR D），再减去 P 按配对重叠计一次时被扣除的部分。贡献在比较区域内不同的记录只归入下面三类中的一类（按固定顺序判断，互不重叠），三类之和在每个碱基、每个区间都严格等于总差：
-
-1. **A_only**：A 计数、B 排除的记录。原因记为 B 不满足的**全部**条件的组合，例如 `mapq`、`supplementary+mapq`，所以不会出现“同一条 read 既算在 MAPQ 下、又算在补充比对下”的重复计数。
-2. **B_only**：反过来，原因为 A 不满足的条件组合。
-3. **counting**：两套规则都计数，但计入的位置不同。每个差异位置只有一个原因：记录自身的计入块在这里不同时，是 `count_deletions`（CIGAR D 只在一方计入）或 `base_quality`（M/=/X 碱基只在一方达到质量门槛）；否则是扣除的配对重叠不同：只有一套规则按重叠计一次时为 `mate_overlap`，两套都按重叠计一次、但重叠在两端之间转移时为 `mate_transfer`（另一端只在一套规则下合格，或只在一套规则下计入这个位置）。一条记录可以同时有几个原因，键为组合，如 `count_deletions+mate_transfer`。
-
-例如一对完全重叠的 reads，read 1 在文件中先出现：规则 A 下 read 1 计数、read 2 的重叠被扣除；规则 B 排除了 read 1（比如 MAPQ 不够），于是 read 2 的这段不再被扣除。报告为 read 1 `A_only`（+100）、read 2 `counting` `mate_transfer`（−100），净差为 0，两条记录的变化都看得到。
-
-每一行都同时给出净值和正负两部分：`plus` 是只在 A 下计入的位置数 |c_A ∖ c_B|，`minus` 是只在 B 下计入的位置数 |c_B ∖ c_A|，净值 = plus − minus。区间差 `delta_sum = A_only_bases − B_only_bases + counting_bases`，单位是 read-bases（深度之和），`counting_bases` 又等于四个原因各自的净值之和。原因名称：`unmapped` `secondary` `supplementary` `duplicate` `qcfail` `flag_other`（`-x` 的其他位）`flag_missing`（不满足 `-incl`）`mapq` `mapq255` `multimap`（`-u`）`identity` `identity_unknown` `short`（`-minlen`）`base_quality_unknown`；计数原因 `count_deletions` `base_quality` `mate_overlap` `mate_transfer`。中位数、P10、P90 由 A、B 的逐碱基深度各自独立计算（最近秩），不能由各部分相加得到。
-
-输出目录里的文件：
+规则写成 `q=30,P,s,bq=20` 这样的简写或 JSON 文件（`depthtrace policy` 生成）。`-T` 可以给几个阈值。输出目录：
 
 | 文件 | 内容 |
 |---|---|
-| `intervals.tsv` | 每个区间一行（`-w` 时为区域内的每个窗口）：A/B 深度和与均值、Δ 之和与均值、`A_only_bases`、`B_only_bases`、`counting_bases` 及 `counting_deletion_bases`、`counting_quality_bases`、`counting_overlap_bases`、`counting_transfer_bases`、A/B 覆盖度（≥1×）、中位数、P10、P90、最大值，以及每个阈值 T 的 `lost_T`（A≥T 而 B<T 的碱基数）和 `gained_T`（B≥T 而 A<T） |
-| `reasons.tsv` | 每个区间的键：类别（A_only / B_only / counting）、原因组合、记录数、碱基数、plus、minus；`A_only_any`、`B_only_any` 行按单个条件汇总（一条记录可出现在几行，不能相加），`counting_any` 行按单个计数原因汇总（碱基数可以相加） |
-| `depth_*.bedGraph` | 逐碱基轨道 A、B、delta、A_only、B_only（计数方式可能不同时还有 counting），只覆盖比较区域，可直接用 IGV 打开。区域合计超过 10 Mb 时默认只写差值相关的轨道并压缩（`-tracks`、`-gz`） |
-| `evidence.tsv` | 加 `-evidence` 时写出，或之后用 `depthtrace evidence` 只回读候选区间：贡献在比较区域内不同的每一条记录，含样本、读组、read 名、read 端、`record_id`（BGZF 虚拟偏移，同一文件内唯一）、`record_key`（11 个 SAM 必需字段的 SHA-256 前 16 位，文件重新压缩后不变）、位置、flag、MAPQ、CIGAR、比对长度、一致度及来源、`HP`/`PS`/`SA` 标签、A/B 的判定、类别、原因、不可判断的属性、A、B 计入的碱基数、差、plus、minus、`mate_record`（扣除重叠的另一端），以及 A、B 各计了哪些区段（裁到比较区域内） |
-| `manifest.json` | 复算清单（格式 `deptrace-manifest/2`）：程序版本和计数规则版本、命令行、输入身份（路径、大小、修改时间、BAM 头的 SHA-256、样本、读组、排序方式、索引及其 SHA-256；`-identity records/file` 时另有记录内容摘要和整个文件的 SHA-256）、参考序列列表（名称、长度、M5）的摘要、两套完整规则、区域、参数、各项定义、不可判断的记录数、每个输出文件的行数和内容摘要（未压缩文本的 SHA-256；证据另有去掉 `record_id`、`mate_record` 的稳定摘要）、汇总数字，以及不参与核对的呈现信息（压缩方式、线程数、查看器视图） |
+| `intervals.tsv` | 每个区间：A、B 的深度和、差值、只被 A 或 B 计入的碱基、两边都计入但计数方式不同的部分、达到阈值的碱基数、跌破和越过阈值的碱基数 |
+| `totals.tsv` | 合计，**两种分母**：`by_row` 各行相加（重叠处按行重复计），`by_union` 重叠处只计一次。两个区间 [0,100)、[50,150) 的总长分别是 200 和 150 |
+| `threshold_20.bed` | **阈值状态区间**：每段相连的 `newly_below`（A 达标而 B 不达标）和 `newly_above`，附长度、A/B 均值和最低值、基因、主要原因；区域合计不超过 1 Mb 时还有两种状态不变的 `always_low`、`always_sufficient`（更大的区域加 `-flips all`） |
+| `reasons.tsv` | 差值按原因组合分解（MAPQ、次要比对、重叠……），各项之和等于差值 |
+| `evidence.tsv` | 计数不同的**全部**记录：read 名、位置、CIGAR、标签、在两套规则下的结果和贡献 |
+| `depth_A/B/delta.bedGraph` | 逐碱基轨道（`-tracks all`） |
+| `figures/` | 静态对比图和图中的数值 |
+| `manifest.json` | 输入、规则、参数、版本和每个输出的摘要，供复算 |
 
-**复算报告**（`depthtrace replay`）分三项：
+```bash
+depthtrace intervals -manifest cmp/manifest.json -state below -G BRCA1,TP53 -g genes.gff3 -o low.bed -evidence low.tsv
+depthtrace figure    -manifest cmp/manifest.json -R chr17:43.04M-43.13M -g genes.gff3 -o fig.pdf
+depthtrace evidence  -manifest cmp/manifest.json -R chr17:43094000-43094100 -o reads.tsv
+```
 
-- **输入身份**：清单记录了文件 SHA-256 或记录内容摘要时核对内容（BAM 重新压缩后报告“记录内容相同，文件字节不同”）；只有轻量指纹时核对大小、修改时间、头部、索引，修改时间变了而无法确认内容时报告“未能核验”。
-- **数值结果**：逐个比较输出文件的内容摘要；证据的 `record_id` 随文件偏移改变而其余各列相同时，报告为一致并注明。
-- **呈现配置**：压缩方式、压缩级别、线程数、查看器的视图和 bin，只报告，不影响结论。
+`intervals` 从“有多少碱基跌破阈值”跳到“具体在哪里”，`-evidence` 同时读回这些位置上计数不同的 reads。
 
-退出码 0 表示输入身份已核验且全部数值结果相同，1 表示数值结果不同，3 表示数值相同但输入身份未能核验（或旧版界面清单只记录了总差）。图形界面的规则对比与命令行用的是同一套代码，界面导出的清单与命令行清单按同一标准核对。
+![静态对比图：A/B 深度、正负贡献、阈值状态、基因](docs/compare_figure.png)
 
-**敏感性**（`-sensitivity`）：规则 B 自动取规则 A，但把不可判断的 reads（设了 MAPQ 门槛时的 MAPQ = 255、设了一致度时一致度无法计算、设了碱基质量门槛时没有碱基质量）全部去除。去除 reads 不会让任何位置的深度增加（配对重叠只会转移），程序会核对 B ≤ A 处处成立；`lost_T` 就是覆盖结论依赖这些 reads 的碱基数。
+图中是随包示例的 chrS:22,001–70,000（48,000 bp，960 个 50 bp 分箱）；`examples/run_example.sh` 从生成数据开始重做一遍，得到同一张图。
 
-**跨工具对照**（`depthtrace recipe`）：把规则对应到 samtools depth 1.25、mosdepth 0.3.11、PanDepth 2.26 的选项（依据各自的文档），逐项标出一致（✓）、近似（≈，例如 samtools `-s` 与本程序配对规则的细节、`-l` 对 SEQ 为 `*` 的处理）和没有对应选项（✗，例如 mosdepth 没有碱基质量、必需 flag 只能“任一位”），并写出可直接运行的命令。同一规则下是否逐位点一致，用 `bench/crosscheck.py` 在你的数据和工具版本上核对：它运行这些命令，报告比较的位点数、完全一致的比例、最大绝对差和最先不同的位点（再用 `compare` 的证据逐条解释），并记录各工具的版本和完整命令。
+**敏感性分析**：有些 reads 无法判断是否符合规则（MAPQ 为 255、没有 NM 标签、没有碱基质量），默认保留。
+`-A 规则 -sensitivity` 自动把规则 B 设为“全部去除”，看结论有多少依赖它们。B 只会更严，程序逐位点检查 B ≤ A，
+若有例外会报告第一个位置和两边的深度，并以退出码 1 结束。
 
-| `compare` 选项 | 含义 | 默认 |
+**这套规则在别的工具里怎么写**：`depthtrace recipe -A q=20,s -i in.bam -R chr1:1-1000000` 给出最接近的 samtools depth、
+mosdepth、PanDepth 命令，逐条列出没有对应选项的条件，并给出结果与 samtools 相同的 DepthTrace 选项。
+
+## 多规则扫描
+
+```bash
+depthtrace scan -i in.bam -b targets.bed -T 20 -P default -P 严格:q=30,P,s -vary q=10,20,30 -vary bq=13,20 -vary s -o scan
+```
+
+一次读取，同时按多套规则计数，每个碱基只归入三类之一：所有规则都达标、所有规则都不达标、**结论取决于规则**
+（`depends_20.bed`）。`changes.tsv` 列出每条规则相对基准让多少碱基改变，以及只有它才改变的碱基；`interval_rules.tsv` 是区间 × 规则的表；
+`pairs.tsv` 列出任意两条规则之间的差别和对应的 `compare` 命令。
+
+![多规则扫描](docs/scan.png)
+
+## 批量样本 × 靶区
+
+```bash
+depthtrace cohort -l samples.tsv -b targets.bed -T 20 -F 0.95 -g genes.gff3 -o cohort
+```
+
+`samples.tsv` 每行一个 BAM：路径、样本名、批次（后两列可省略）。达到 20× 的碱基少于 95% 的靶区记为低覆盖。输出：重复低覆盖的靶区按频率排序
+（`recurrent.tsv`）、按批次统计（`batches.tsv`）、偏离群体的样本（`samples.tsv`）、样本 × 靶区矩阵（平均深度、达标比例），以及可筛选、排序的单文件网页
+`cohort.html`。样本缺少某条参考序列时记为 `NA`，不参与分子和分母，例如“2 个样本中 1 个低覆盖”写作 1/2。
+
+![批量靶区矩阵](docs/cohort.png)
+
+## 同一批 reads 的两个 BAM
+
+```bash
+depthtrace bamdiff -1 bwa.bam -2 dragen.bam -R chr6:31M-33M -T 20 -o diff
+```
+
+用于比较两种比对软件、两个版本或两套参数。先逐碱基比较深度，再按读段组、名称、R1/R2 和比对位置匹配记录，把计数不同的每条记录归入一类：
+位置移动、CIGAR 不同、过滤结果不同（MAPQ 或 flag 变了）、配对重叠状态不同、多出的比对、只在一个文件中、无法唯一匹配。各类之和等于深度差。
+参考序列的长度或 M5 不同时拒绝比较。`-search file` 会到整个文件里找移走的 reads。
+
+## 复算与核对
+
+`compare`、`scan`、`cohort`、`bamdiff` 和 `depth -manifest` 都写清单。
+
+```bash
+depthtrace replay -manifest cmp/manifest.json      # 重新计算；-i 指定搬动过的 BAM
+depthtrace verify -manifest cmp/manifest.json      # 不重算，只核对结果文件
+```
+
+`replay` 把三件事分开报告：**记录内容**（读到的比对是否相同，与压缩方式无关）、**文件字节**（BAM 是否同一个文件）、**输出结果**
+（每个输出文件的 SHA-256）。退出码 0 表示内容已确认且结果相同，1 表示结果不同，3 表示结果相同但清单里没有内容摘要可核对
+（归档时用 `compare -identity records` 或 `-identity full`）。
+
+## 图形界面
+
+运行 `depthtrace`（或带上文件 `depthtrace gui -g genes.gff3 a.bam b.bam`），浏览器自动打开。
+
+- 拖动选区放大，滚轮缩放，Shift+拖动平移；输入 `chr1:1.5M-2M` 或基因名（载入注释后）跳转；「全基因组」总览。
+- 窗口大小、步长、全部过滤条件随时可改；8 种图形样式；统计表、深度分布、GC-深度、按基因统计。
+- **对比 ▾**：设置规则 B，显示 A、B 和差值，差值图底部的色带标出跌破阈值、越过阈值和一直低覆盖的位置。
+  下方「规则对比」里点「列出区间」，单击一段就读回造成差别的 reads；可导出 BED、静态图（SVG / PDF）和可复算的结果包。
+- **分析 ▾**：对当前区域做多规则扫描、比较两个 BAM，对打开的样本生成靶区矩阵；都给出对应的命令行。
+- 图可以存为 PNG / SVG，数据可以存为文本；界面设置保存在浏览器里。
+
+只监听本机 127.0.0.1，链接带随机令牌。退出点右上角「退出」。
+
+## 命令行出图
+
+```bash
+depthtrace plot -i normal.bam -i tumor.bam -R chr17:7.56M-7.6M -g genes.gff3 -r ref.fa -c -o fig.svg
+depthtrace plot -i a.bam -G TP53,BRCA1 -g genes.gff3 -o figs/          # 每个基因一张，附 index.html 总览
+depthtrace plot -i a.bam -R chr8 -style point -smooth 15 -o chr8.pdf
+```
+
+旁边的 `fig.depth.txt` 是图中每个碱基的深度（每个样本一列，`NA` 表示该样本没有这条参考序列；`-text no` 不写）。
+
+- **投稿**：`-letters` 给各个分图标上 a、b、c；`-width 720` 的图放进 180 mm 宽的版面时，图中文字约 7–8 pt；`-lang en` 用英文；`-title` 换掉图下方的说明文字。
+  PDF 用标准字体，不含中文，图中文字固定为英文；要中文请用 SVG。
+- **从图里读回数值**：SVG 的每个分图是一个带名字的组（`<g id="depth-1">`、`thresholds`、`genes`……），`data-x`、`data-y` 写着坐标轴两端的像素位置和数值，
+  程序可以把曲线换算回深度。测试就是这样把图和逐碱基深度逐点对照的。
+
+![命令行出图示例](docs/plot_example.png)
+
+8 种样式（`-style`）：
+
+![图形样式](docs/styles.png)
+
+## 计数规则
+
+规则合同的编号是 `deptrace-counting/3`，2.1 以来没有变，写在每份清单里。
+
+1. **计入的碱基**：CIGAR 的 `M`、`=`、`X`。`D` 默认不计（`-J` 计入），`N`（剪接）、`I`、`S`、`H`、`P` 不计。
+2. **排除的 reads**：未比对的，以及含 `-x`（默认 1796 = 0x4+0x100+0x200+0x400）中任一位的；补充比对（0x800）默认计入。`-incl` 要求全部位都有。
+3. **MAPQ**：小于 `-q` 的排除。255 表示“不可用”，设了门槛时默认保留并报告条数，`-mapq255 drop` 去除。`-u` 本身就包含 MAPQ ≥ 1。
+4. **碱基质量**：`-bq` 只作用于 `M/=/X` 的碱基，不影响 `D`。没有质量值的 reads 见下表。
+5. **一致度** = 匹配 ÷（匹配 + 错配 + 插入缺失的次数），由 CIGAR 和 NM 算出（即 1 − minimap2 的 `de`）。算不出时默认保留，`-noid drop` 去除。
+6. **配对重叠计一次（`-s`）**：两端都是主比对、互相指向对方的一对 reads，**文件中先出现的一端保留它实际计入的碱基，后出现的一端只去掉与之重复的碱基**。
+   去重在碱基质量和缺失的判断之后进行，所以先出现的一端在某处是缺失、剪接或低质量碱基时，后一端在那里仍然计入。
+   `-s=first` 是 samtools 的定义：后出现的一端在先出现的一端结束之前一律不计。
+7. 深度不设上限；超出参考序列末端的比对在末端截断。
+
+各工具处理不同的几种情况（同样的说明写在每份清单的 `definitions` 里）：
+
+| 情况 | DepthTrace 默认 | 可选 | `samtools depth` |
+|---|---|---|---|
+| 没有序列（SEQ 为 `*`，多为次要比对） | 按 CIGAR 计数，与有序列的相同 | 它也没有质量值，设了 `-bq` 时按下一行 | 不用 `-q` 时相同；用 `-q` 时开发版 327f095 一个碱基都不计，1.24 和 1.25 的结果不定，见下 |
+| 没有碱基质量（QUAL 为 `*`） | 只在设了 `-bq` 时有区别：全部碱基计入，并报告条数 | `-noqual drop` 整条去除；`-noqual noseq` 只去除连序列也没有的 | 等于 `-noqual noseq` |
+| 缺失 `D` | 不计 | `-J` 计入，不看 `-bq`（那里没有碱基） | `-J` 相同；同时用 `-q` 时看缺失后面一个碱基的质量 |
+| 配对两端重叠 | 各计各的 | `-s`、`-s=first`，见第 6 条 | `-s` 等于 `-s=first` |
+| 补充比对（0x800） | 计入，不参与配对去重 | `-P` 去除（连同次要比对） | 计入；用 `-s` 时只按名字配对，补充比对也参与 |
+
+### 与 samtools、mosdepth、PanDepth 的异同
+
+“相同”指在下列版本和选项上实测的结果（`testdata/test_tools.py`：samtools 1.25 之后的开发版 327f095、mosdepth 0.3.15、PanDepth 2.26；数据见[验证](#验证)），其他版本没有测过。
+
+| 条件 | 结果 |
+|---|---|
+| 默认、`-q`、`-x`、`-incl`、`-J`、`-P`、`-minlen` | 与对应的 `samtools depth` 选项逐位点相同 |
+| `-bq 20 -noqual noseq` | 与开发版 327f095 的 `samtools depth -q 20` 逐位点相同（不写 `-noqual noseq` 时，只在没有序列的记录处不同）。与 1.24、1.25 比较时，没有序列的记录处仍会不同，见下 |
+| `-s=first -P` | 与 `samtools depth -s -G 0x900` 逐位点相同，可以再加 `-q`、`-bq`、`-J` 等 |
+| 染色体、窗口、BED、基因统计表 | 与 PanDepth 每一列都相同。两处例外：PanDepth 把 BED 的起点当作从 1 开始，区域会多算前面一个碱基；染色体末尾只剩 1 bp 时它不输出那个窗口 |
+| `-s` | 定义不同，见下 |
+| `-J` 与 `-bq` 同时用 | samtools 用缺失后面一个碱基的质量决定 `D` 计不计；DepthTrace 一律计入 |
+
+配对重叠的三种定义。例子（`testdata/test_features.py` 的 mate_definition）：R1 为 `60M9D40M`，R2 为 `100M` 并盖住 R1 的 9 bp 缺失。在这 9 个位置上只有 R2 有碱基：
+
+| 工具 | 在缺失处的深度 | 定义 |
 |---|---|---|
-| `-i` | 输入 BAM（坐标排序、有索引） | |
-| `-R` / `-b` | 比较的区域（可多个）/ BED 文件（保留名称和顺序） | |
-| `-A` / `-B` | 两套规则：JSON 文件或简写 | `default` / 必填 |
-| `-sensitivity` | 规则 B = A 去除不可判断的 reads（不能与 `-B` 同用） | |
-| `-w` | 把每个区域再按此窗口 (bp) 切成区间 | 0（每个区域一行） |
-| `-T` | 覆盖阈值，可逗号分隔多个 | 10 |
-| `-tracks` | `all` / `delta` / `none` / `auto`（区域合计 ≤ 10 Mb 时 all） | auto |
-| `-gz` | bedGraph 和证据是否 BGZF 压缩：`auto`（区域合计 > 10 Mb 时压缩）/ `yes` / `no` | auto |
-| `-evidence` | 同时写出全部证据 `evidence.tsv` | |
-| `-identity` | 输入身份：`light` / `records`（加记录内容摘要）/ `file`（再加整个文件的 SHA-256） | light |
-| `-o` | 输出目录 | |
-| `-t` `-cache` `-zlevel` `-profile` | 同 `depth` | |
+| DepthTrace `-s` | 1 | 只去掉两端都计入的碱基 |
+| DepthTrace `-s=first`、samtools `depth -s` | 0 | 后一端在前一端结束之前一律不计 |
+| mosdepth（默认） | 1 | 去掉两端都计入的碱基，但只对标记为 proper pair 的 reads |
 
-## 计数规则（deptrace-counting/3）
+**没有序列的记录与 samtools 1.24、1.25**：这两个版本的 `depth -q` 不检查质量值有多长，遇到没有序列的记录，就把它后面的标签字节当成质量值来比较。
+结果取决于标签的内容，所以同一批记录存成 BAM 和 CRAM，samtools 自己的两个结果也不同。之后的开发版已改为这种记录一个碱基都不计，`-noqual noseq` 与它相同。
+依据是两个版本的源码；去掉这一检查后重新编译，差异全部重现，而且只在这些记录处。
 
-“深度怎么算”写成有版本号的计数规则。`compare` 和 `depth -manifest` 的清单里记录规则版本（`counting_contract`）和完整的过滤条件（含默认值，格式 `deptrace-policy/1`）；计数规则有改动时升级版本号，旧的清单仍能看出当时按哪套规则计数。图形界面、`depth`、`plot`、`compare` 用的是同一套规则。2.1 版为 `deptrace-counting/3`：在 2.0 的基础上加入碱基质量、定义配对重叠的承担方和转移、统一阈值等号与不可判断的计数口径。
+`-s` 与 samtools `depth -s` 的差别来自两处：先出现的一端在那里是缺失、剪接或低质量碱基；samtools 只按名字配对，补充比对也参与。
+`-s=first -P` 与 `samtools depth -s -G 0x900` 逐位点相同。
+`depthtrace recipe -A 规则` 写出最接近的 samtools 命令，以及**与这条命令逐位点相同的 DepthTrace 选项**；没有这样的选项时说明原因。
 
-**哪些碱基计数**
+**在你自己的数据上核对**：`bench/crosscheck.py`（在 Linux 包和源码包内）按 `recipe` 的命令运行你装有的 samtools、mosdepth、PanDepth，逐位点比较，并记录每个程序的用时、内存峰值和输出大小。
+`--strata` 把普通区、重复区、低可比对区分开统计，区域文件可以用 [GIAB 的基因组分层](https://doi.org/10.1038/s41467-024-53260-y)（GRCh37、GRCh38、CHM13）：
 
-- 默认与 `samtools depth`（1.13+）和 PanDepth 一致：排除 flag 1796（未比对、次要比对、QC 失败、重复），MAPQ ≥ 0；只统计 CIGAR 的 M / = / X，D 默认不计（`-J` 计入），N（RNA-seq 剪接）、I、S、H、P 不计。
-- **碱基质量**（`-bq`）：M/=/X 中质量低于门槛的碱基不计入，同 samtools depth `-q`；D 没有对应的碱基，不受影响（`-J` 时仍计入）。
-- 支持 CIGAR 操作数超过 65535 的超长 reads（ONT/PacBio，CIGAR 存放在 CG:B:I 标签中）。
-- BAI 和 CSI 索引都支持；长度超过 512 Mb 的染色体需要 CSI（`depthtrace index` 会自动选择）。
+```bash
+python3 bench/crosscheck.py --bam a.bam --region chr20:1-64444167 --policy 'q=20' \
+        --strata easy=GRCh38_notinalldifficultregions.bed.gz --strata segdup=GRCh38_segdups.bed.gz --strata lowmap=GRCh38_lowmappabilityall.bed.gz
+```
 
-**门槛都含等号**：MAPQ ≥ q、一致度 ≥ minid、碱基质量 ≥ bq、比对长度 ≥ minlen；排除 flag 为“任一位”，必需 flag（`-incl`）为“全部位”。一致度由 `NM` 或 `=`/`X` 计算时是精确的比值，直接比较；由 minimap2 的 `de` 标签（32 位浮点，0.05 存为 0.0500000007）得到时允许 1e-6 的舍入容差，所以 `de:f:0.05` 通过 `-minid 0.95`、`de:f:0.0501` 不通过。
+## 在 Linux 服务器上
 
-**每条记录只有三种结果**：计数、排除（记下不满足的全部条件）、无法判断。无法判断只有下面三种情况，怎么处理由规则明确指定；在其余条件都满足时，无论保留还是去除，都会统计条数、在结束时提示，并写进清单：
+- **线程数**：不写 `-t` 时取进程能用的核数（`taskset`、cpuset），不超过容器的 CPU 配额（Docker、Kubernetes 等，cgroup v1 和 v2），也不超过批处理系统分给作业的核数
+  （`SLURM_CPUS_PER_TASK`、`NCPUS`、`PBS_NUM_PPN`、`NSLOTS`、`LSB_DJOB_NUMPROC`）。线程多于配额时，系统会反复暂停整个进程，反而更慢。`depth -h` 里 `-t` 一行写着取了多少、依据是什么。
+- **内存**：`depth` 每个线程大约需要 5–25 MB。容器有内存上限时，线程数和垃圾回收都按它来。
+- **数据还不在内存里时**（第一次读、网络盘、云盘）：后面要用的数据会提前向磁盘请求，线程不必等一次读一次；分散的小靶区差别最大。已在内存中的数据不受影响，结果也与此无关。
+  `-profile` 显示提前请求了多少；`DEPTHTRACE_NOAHEAD=1` 关闭。
+- **处理器**：x86-64（有 AVX2、BMI2 和 LZCNT，即 Intel 2013 年、AMD 2017 年以后的）和 ARM64（Graviton、鲲鹏等）各有专门的汇编代码，其他处理器用通用代码。
+  解压有几种做法，哪种最快因处理器而异，程序在运行开始的几毫秒里用实际数据比较，然后选定。`depthtrace selftest` 的「解压速度」一行显示本机的速度。
 
-- **MAPQ = 255**：SAM 规范中表示“比对质量不可用”。只在设了 MAPQ 门槛（`-q` > 0 或 `-u`）时才有影响。默认 `-mapq255 keep` 保留（STAR 等软件用 255 表示唯一比对），`-mapq255 drop` 去除。
-- **一致度无法计算**：设了 `-minid`，但 read 既没有 `NM`，也没有 `=`/`X` 形式的 CIGAR 和 `de` 标签。默认 `-noid keep` 保留，`-noid drop` 去除。
-- **没有碱基质量**：设了 `-bq`，但 QUAL 为 `*`。默认 `-noqual keep` 保留（全部碱基计入），`-noqual drop` 去除。
+```bash
+#!/bin/bash
+#SBATCH -c 8 --mem=2G
+depthtrace cohort -l samples.tsv -b targets.bed -T 20 -o cohort      # 用分到的 8 个核
+```
 
-**配对重叠（`-s`）**：配对的两端按 read 名配对（文件有多个 @RG 时加上读组），并要求两端分别是 read 1 和 read 2、在同一条参考序列上、位置互相指向（各自记录的 mate 位置等于对方的位置），且先出现的一端没有标记 mate 未比对；只用主比对，次要和补充比对不参与配对。重叠部分只计一次，**由文件中先出现的一端保留**（起点较小；起点相同时为文件中靠前的记录），从后出现的一端扣除；只有先出现的一端满足规则、并在该位置计入碱基（考虑碱基质量和 `-J`）时才扣除，否则后出现的一端照常计入（这就是 `compare` 里的 `mate_transfer`）。两端分属不同的并行任务时结果相同（有专门的测试）。
+## 性能
 
-**缺少参考序列（`NA` 与 0）**：多个样本一起输出时，某个 BAM 的头里没有这条参考序列就写 `NA`（无法比较），有这条序列但没有 reads 覆盖就写 0。
+2 核 x86-64 云主机上的墙钟时间（秒，斜线前后是 1 和 2 个线程；5 次的中位数，各程序轮流运行，文件已在内存缓存里）。数据都是模拟的 30×：短读（20 Mb 参考，602 MB BAM）；
+质量值分档的短读（20 Mb），存成 BAM（233 MB）、CRAM 3.0（100 MB）和 CRAM 3.1（89 MB）；长读（10 Mb，312 MB BAM）。其他工具都用 libdeflate 编译。
 
-**超高深度**：深度超过 65,535× 的位点（扩增子、线粒体、重复序列）的中位数、P10–P90 和标准差也精确计算。
+| 工作 | 程序 | 短读 | 质量分档，BAM | CRAM 3.0 | CRAM 3.1 | 长读 | 内存（MB） |
+|---|---|---|---|---|---|---|---|
+| 1 kb 窗口统计 | **DepthTrace** | 1.48 / 0.73 | 0.78 / 0.40 | 0.40 / 0.21 | 0.37 / 0.21 | 0.75 / 0.43 | 19–43 |
+|  | PanDepth | 2.26 / 1.59 | 1.27 / 1.00 | 0.79 / 0.60 | 0.73 / 0.56 | 1.52 / 1.08 | 123–156 |
+| 1 kb 窗口，配对重叠计一次 | **DepthTrace** | 1.48 / 0.79 | 0.84 / 0.44 | 0.68 / 0.37 | 0.83 / 0.45 | 0.87 / 0.49 | 18–56 |
+|  | mosdepth | 2.35 / 2.37 | 1.34 / 1.40 | 1.28 / 1.04 | 1.46 / 1.27 | 1.31 / 1.18 | 43–97 |
+| 每个碱基，文本 | **DepthTrace** | 1.96 / 1.19 | 1.30 / 0.77 | 0.91 / 0.55 | 0.90 / 0.54 | 1.16 / 0.65 | 38–102 |
+|  | samtools | 3.20 / 2.47 | 2.02 / 1.69 | 1.49 / 1.29 | 1.44 / 1.31 | 1.90 / 1.35 | 3–18 |
+| 500 个 300 bp 的 BED 区域 | **DepthTrace** | 0.35 / 0.19 | 0.20 / 0.11 | 0.28 / 0.18 | 0.28 / 0.19 | 0.75 / 0.43 | 15–37 |
+|  | PanDepth | 0.47 / 0.41 | 0.28 / 0.28 | 0.42 / 0.40 | 0.41 / 0.44 | 1.26 / 0.99 | 120–145 |
+|  | mosdepth | 2.25 / 2.19 | 1.27 / 1.32 | 1.19 / 0.97 | 1.54 / 1.40 | 1.23 / 1.12 | 43–97 |
 
-**坐标**：BED、bedGraph 和 `compare` 输出的 TSV 为 0-based 左闭右开；区域参数（`-R`）和 PanDepth 格式输出的 Start 为 1-based。DepthTrace 计算深度不读取参考碱基（参考 FASTA 只用于 GC 含量）；清单记录 BAM 头里 @SQ 的名称、长度和 M5。
+PanDepth 和 samtools 的数值与 DepthTrace 相同（测速时一并核对）；mosdepth 对重叠的定义不同，读 CRAM 时必须给参考序列，其他程序在这四项工作中不需要。
+云主机的速度每次不同，所以只能在同一张表内比较。没有测过完整的 30× 人类全基因组和 AMD 处理器。
+全部数据在 `bench/results/fair_matrix_2.6.0.md`，可以用 `bench/fair_matrix.py` 在你的机器上重做。
 
-### 比对质量过滤
+**Apple M5 Pro（15 核，macOS 27.3.1）**：使用者对 2.5.0 的复测，1 kb 窗口统计，模拟短读 20 Mb、30×，毫秒。
 
-默认不做这些过滤（与 PanDepth 相同）。四项可以任意组合，也可以和 `-q`、`-x` 一起用；图形界面、`depth`、`plot` 的含义完全一样。
+| 线程 | 1 | 2 | 4 | 8 | 15 |
+|---|---|---|---|---|---|
+| BAM | 461 | 215 | 115 | 91 | 60 |
+| CRAM 3.1 | 222 | 130 | 69 | 46 | 37 |
 
-![旧版比对质量过滤界面](filters.png)
+**与 2.5.0 相比**（质量分档的短读，2 个线程，7 次的中位数）：
 
-- **唯一比对**（`-u`）：只用在基因组上只有这一个最佳位置的 reads。去掉 MAPQ = 0 的 reads 和次要比对 (0x100)，再去掉比对软件标为多重比对的 reads：
+| 工作 | BAM，毫秒 | BAM，内存 MB | CRAM 3.1，毫秒 | CRAM 3.1，内存 MB |
+|---|---|---|---|---|
+| 1 kb 窗口统计 | 431 → 400（−7%） | 46 → 23（−50%） | 227 → 207（−9%） | 56 → 42（−25%） |
+| 配对重叠计一次 | 450 → 441 | 47 → 23（−50%） | 486 → 473 | 69 → 53（−24%） |
+| 500 个 BED 区域 | 122 → 111（−9%） | 19 → 17（−7%） | 187 → 173（−8%） | 37 → 36（−5%） |
+| 一个 100 kb 区域 | 11.1 → 8.6（−22%） | 14 → 16（+14%） | 10.3 → 9.7（−6%） | 15 → 17（+13%） |
+| 整条染色体的 SVG 图 | 440 → 417（−5%） | 45 → 21（−54%） | 238 → 215（−9%） | 53 → 40（−25%） |
+| 比较两套规则 | 576 → 577 | 69 → 63（−9%） | 349 → 351 | 93 → 90 |
+| 扫描 5 条规则 | 658 → 629（−4%） | 96 → 65（−32%） | 690 → 672 | 119 → 100（−16%） |
+| 每个碱基 | 759 → 704（−7%） | 49 → 32（−33%） | 568 → 579 | 70 → 46（−34%） |
+| 碱基质量 ≥ 20 | 562 → 533（−5%） | 64 → 25（−60%） | 741 → 680（−8%） | 96 → 64（−33%） |
 
-  | 比对软件 | 多重比对的标记 |
-  |---|---|
-  | BWA-MEM | MAPQ = 0；`XS` ≥ `AS`（次优得分不低于最优） |
-  | Bowtie2 | `XS` ≥ `AS`（Bowtie2 的 MAPQ 0 和 1 都可能是多重比对，所以看得分） |
-  | STAR、HISAT2、TopHat | `NH` > 1 |
-  | bwa aln (BWA-backtrack) | `X0` > 1 或 `XT:A:R` |
-  | minimap2、pbmm2 等三代比对软件 | MAPQ = 0 |
+- 线程越多，内存差得越多。1 kb 窗口用 4 个线程：BAM 62 → 31 MB，CRAM 3.1 80 → 56 MB；8 个线程：BAM 87 → 45 MB，CRAM 3.1 112 → 70 MB。
+- 小区域的内存多几 MB：程序到 16 MB 才开始第一次垃圾回收，换来更短的用时。
 
-  HISAT2 和 TopHat 的 `XS:A:+/-` 表示链方向，不是得分，不参与判断；`XA`（BWA 列出的较差的其他位置）也不参与判断。只要求「最佳位置唯一」；想更严格（例如 ChIP-seq 常用 MAPQ ≥ 30）同时设 `-q`。
-- **最优比对**（`-P`）：每条 read 只用它的主比对，排除次要比对 (0x100) 和补充比对 (0x800)，三代测序（PacBio / ONT）常用。代价是嵌合 reads、跨结构变异的 reads 只计主比对那一段，断点附近的深度会比默认略低。
-- **一致度**（`-minid`）：匹配碱基 ÷（匹配 + 错配 + 插入/缺失的次数），连续的插入或缺失只算一次，等于 1 − minimap2 的 `de` 标签，不会因为一个大的缺失就把整条长 read 过滤掉。错配数取自 `NM` 标签（减去插入和缺失的碱基数）；没有 `NM` 时用 `=`/`X` 形式的 CIGAR 或 `de` 标签。三者都没有的 reads（例如 STAR 默认输出）无法判断，会保留并给出提示。
-- **比对长度**（`-minlen`）：read 上参与比对的碱基数（CIGAR 的 M、I、=、X 之和，不含剪切），可用来去掉长 reads 的短片段比对。
+输出大小（233 MB 的那份数据）：每个碱基 DepthTrace 37.5 MB、mosdepth 36.0 MB（合并等深区段）、PanDepth 51.8 MB、samtools 329 MB（未压缩文本）；1 kb 窗口分别为 0.26、0.15、0.22 MB
+（samtools 没有窗口统计；mosdepth 的列较少）。
+
+## 验证
+
+- **与真实的 samtools、mosdepth、PanDepth 逐位点对照**（`testdata/test_tools.py`，93 项）：模拟数据 1,495,000 个位置和一个 120 kb 的场景。默认、`-q`、`-x`、`-incl`、`-J`、`-bq`、`-P`、`-minlen`、
+  `-s=first` 与 samtools 每个位置都相同；`recipe` 给出的选项与它写的 samtools 命令结果相同（30 组规则）；PanDepth 的各张统计表每一列都相同；定义不同的条件逐一验证了上表所写的差别。
+- **不完整的索引**（`testdata/test_index.py`，708 项）：`.bai`、`.csi`、`.crai` 缺开头、中间、末尾的内容，为空，属于另一个文件，单条和多条参考序列，只有未比对 reads 的文件，合法的空文件。
+  结果都与正确索引相同并有提示。
+- **数字写错的索引**（`testdata/test_proof.py`，648 项）：索引条目齐全，但有一个数字不对（分箱号、块的起止、线性索引、CSI 偏移，或 CRAI 的序列、起点、跨度），或者属于数据块大小相同的另一个文件。
+  各命令、清单、`index` 命令和图形界面都检查，网页上的提示另由 `test_gui_index.py`（13 项）检查。另做一次大规模的：3,004 个这样的索引，每个都查整个文件、一条序列和 6 个随机区域。2.5.0 有 445 个得出错误的深度而没有提示；2.6.0 有 2 个，
+  都是[上面](#索引与数据文件的核对)所说仍可能漏掉的情况，`-check-index full` 能查出。
+- **正确的索引不会被误判**：200 个公开的索引文件（真实数据，以及 samtools、htsjdk 等软件自带的测试数据）没有提示，结果与 2.5.0 相同，唯一的例外是 htsjdk 故意写坏的一个 BAI，2.6.0 能指出它。
+  24 个文件用 samtools 建的 BAI 和 9 种分箱大小的 CSI（共 240 个）也没有提示，结果彼此相同。
+- **公开的真实数据**（`testdata/test_real.py`，652 项）：28 个比对文件，来自 Illumina、Oxford Nanopore、PacBio 的全基因组、靶向、RNA、核糖体印迹和 10x 单细胞数据，
+  由 BWA、BWA-MEM2、Isaac、STAR、minimap2、pbmm2、dorado 比对；共 1,327,248 条比对、5,719,490 个有覆盖的位置，最高深度 153,160。唯一的差别在 4 个位置：
+  两条配对 reads 起点相同且先出现的较长时，mosdepth 0.3.15 少计一次，DepthTrace 与实际的模板数和 samtools 一致。`testdata/fetch_real.sh` 可以下载同样的文件重做。
+- **CRAM**（`testdata/test_cram.py`）：读出的每条记录、每个标签都与 `samtools view` 逐字相同，包括 hts-specs 的 66 个官方 CRAM 3.0/3.1 文件（其余 3 个没有参考序列，按设计拒绝）、samtools 用 20 种设置
+  写出的 80 个文件，以及 12 个公开的真实文件；5 种压缩方法另用 197 个官方测试向量核对。各命令和图形界面在 BAM 与 CRAM 上逐表对照，并逐位点对照 `samtools depth`：
+  模拟数据 1,989 项，12 个真实文件（2,710,955 条比对）2,438 项，全部相同。参考缺失或不符、文件截断或损坏、没有排序时都拒绝并说明原因。
+- **独立参照**：测试脚本用各自独立的简单算法重算每个结果（命令行、界面、图形、复算、扫描、批量、双 BAM），共 10,824 项，包括边界、损坏文件、不同线程数和不同 CPU 指令集。图形的检查把 SVG 里的曲线换算回深度，与逐碱基深度对照。
+- **ARM64**：单元测试、自检和上面的几套测试在模拟器里运行，结果与 x86-64 相同。
+- **Apple 芯片真机**：2.5.0 由使用者在 Apple M5 Pro（macOS 27.3.1）上复测，自检 904,996 项和 6 组测试脚本 3,117 项全部通过，与 2.4.0 的 59 组对照结果一致；用时见[性能](#性能)。2.6.0 另在 Apple 芯片真机上通过了内置自检。
+- **测试报告中的问题**：敏感性分析与 MAPQ 255、无名称 BED 的复算、目标之间的 reads、9 bp 缺失处的配对重叠、不完整的索引、坐标与文件不符的索引，都固定成自动测试。
+- **没有验证的**：Windows 和 Intel Mac 的真实机器（请运行 `depthtrace selftest`）；完整的 30× 人类全基因组，以及在它上面按普通区、重复区、低可比对区分开的对照
+  （可用上面的 `bench/crosscheck.py --strata`）。真实数据的对照说明计算与定义一致，不说明哪套过滤规则更适合某种用途。
 
 ## 限制
 
-- 只支持 BAM。CRAM 请先 `samtools view -b -o x.bam x.cram`，SAM 请先排序并转换为 BAM。
-- BAM 需要按坐标排序（`samtools sort`）。没有索引时程序可以自己建立。
-- 逐位点导出整个基因组会生成数十 GB 的文本，建议只导出感兴趣的区域，或用窗口统计。
-- macOS 应用没有苹果开发者证书签名和公证，第一次打开需要手动允许（见上文）。macOS 和 Windows 版本在开发环境中只做了编译和格式检查，没有在真机上运行过。
-- `plot` 的 PDF 使用 PDF 标准字体，只能显示英文，非拉丁字符的样本名会显示为 `?`，这种情况请用 SVG。
-- `compare` 比较的是同一个 BAM 在两套计数规则下的深度；不同 BAM 之间、不同参考基因组版本之间的复核、多套规则的稳健区间（D_min / D_max），以及持久化轨道还没有实现。HP/PS 标签只原样列在证据里，不做单倍型层面的结论。
-- **所有验证数据都是模拟的**。评审建议的真实数据矩阵（HG002 Illumina + 一种长读长、GIAB 可信区）和与 samtools / mosdepth / PanDepth 的逐位点对照没有在开发机上运行（开发环境不能下载这些数据和工具）；`depthtrace recipe` 和 `bench/crosscheck.py` 提供了命令和核对脚本，结论以你在真实数据上的运行为准。
-- 运行时的提示信息只有中文；帮助有英文（`depthtrace help en`、`DEPTHTRACE_LANG=en`）。
-- 性能数字都在一台 2 核 x86-64 云主机上用模拟数据测得；8–32 线程的加速需要在多核服务器上用 `bench/fair_matrix.py` 测。**Apple 芯片和 ARM 服务器上的速度没有测过**：那里用的是通用代码，在 x86-64 上关掉汇编时它比 2.1.0 快 1.3–2.2 倍，可作参考。
-- 怀疑汇编代码有问题时，设环境变量 `DEPTHTRACE_NOASM=1` 改用通用代码，结果应当完全相同。
+- 输入必须是按坐标排序的 BAM 或 CRAM。SAM 需要先用 samtools 转换。CRAM 1.0 和还在起草的 4.0 不支持。
+- 是否“唯一比对”取决于比对软件写的标签；不同软件的 MAPQ 不能直接比较。
+- `bamdiff` 要求两个文件来自同一批 reads 且参考相同；去重、合并 reads 或改名之后匹配不上的记录会如实列为“只在一个文件中”。
+- macOS 和 Windows 的包没有开发者证书签名。维护者有 Apple Developer ID 时用 `packaging/sign_and_notarize.sh` 签名和公证。
 
-## 2.2.0 正确性验证记录
+## 从旧版升级
 
-**2.2.0 对 2.1.0**：869 条命令（`depth`、`plot`、`compare` 的各种过滤、规则、窗口、格式、线程数，7 个小文件和 2 个大文件）的输出在解压后与 2.1.0 逐字节相同，汇编和通用代码各跑一遍；自建的 `.bai` / `.csi` 相同；图形界面的查询结果相同；2.1.0 写的清单可直接用 2.2 复算。以下全部测试也重新跑过。
+- 软件改名为 DepthTrace，命令为 `depthtrace`。Linux 上 `sh install.sh --replace-old` 让原来的 `deptrace` 命令指向新程序。
+- **清单**：`deptrace-manifest/2`（2.1–2.2）、`bamdepth-manifest/1`（2.0）仍可 `replay` 和 `verify`，输出按原来的文件和表头逐字节复现；
+  新清单为 `depthtrace-manifest/3`，保留计数合同编号 `deptrace-counting/3`，因为规则没有变。
+- **规则文件**：`deptrace-policy/1`、`bamdepth-policy/1` 照常使用。
+- **结果会变的地方**（2.2 及以前是错的，见 [CHANGELOG](CHANGELOG.md)）：
+  1. `-u -sensitivity` 漏掉 MAPQ 255 的 reads；用旧版做过这种分析的需要重算，`replay` 遇到这样的清单会给出警告。
+  2. BED 区域之间的 reads 被算进清单的读段计数（深度本身没有受影响）。
+  3. 没有名称列的 BED 写出的清单不能复算，现在可以。
+- **2.6 修正的漏算**（2.5 及以前的结果可能偏低，甚至为 0，没有提示）：索引内容完整、但坐标与文件不符。例如另一个文件的索引，而两个文件的数据块大小恰好相同；或索引文件里有数字损坏。
+  用文件自己的索引、且索引没有损坏时不受影响。不确定时运行 `depthtrace index -check in.bam`：报告“相符”就不受影响；报告“不符”的，用这个索引算过的结果需要重算。
+- **2.5 修正的两种漏算**（2.4 及以前的结果可能偏低）：
+  1. 索引不完整，或属于另一个文件（BAM 和 CRAM 都有可能，2.4 不提示）。2.5 只检查索引是否完整，坐标写错时也不提示，见上一条。
+  2. 按区域、BED 或基因统计**内嵌参考序列（或没有参考序列）的 CRAM**，而且 reads 含剪接（`N`，即 RNA 数据）。
+- 2.4 增加了 CRAM 输入，BAM 的结果和输出文件与 2.3 相同。用 BAM 写的清单可以在同一批记录的 CRAM 上复算（`replay -i x.cram`），反过来也可以；
+  记录摘要按文件格式计算，两种格式之间不能直接比较，所以这时报告“输出结果相同，输入未能核验”（退出码 3）。
+- 环境变量 `DEPTRACE_LANG`、`DEPTRACE_NOASM` 仍然有效，新名字是 `DEPTHTRACE_…`。
 
-`testdata/` 里有独立的测试工具：`simbam.py` 按 SAM/BAM 规范用 Python 另写了一套 BAM/BAI/CSI 写入器和模拟器（与 Go 代码不共享任何实现），模拟了重复、次要和补充比对、QC 失败、mate 未比对、剪接 reads、60 kb 长 reads、带 CG 标签的 6.8 万个 CIGAR 操作 reads、600× 堆积、700 Mb 染色体（跨越 2^29）、不同 BGZF 块大小和压缩级别（含 level 0）、分档的碱基质量和没有 QUAL 的 reads。用 NumPy 编写的对照程序直接从模拟比对计算深度。**所有测试数据都是模拟的。**
+## 从源码编译
 
-- `run_tests.py`：命令行输出（逐位点、各种 bin 的窗口、滑动窗口、chr.stat、bed.stat）在 13 种过滤组合、BAI/CSI/无索引/自建索引下与对照逐碱基比较，**4067 项全部一致**；`-t 1/2/5/8/0` 的输出完全相同。
-- `test_api.py`：图形界面数据、随图片导出的逐碱基深度、窗口导出和修改线程数，**2062 项全部一致**。
-- `test_annot.py`：GFF3、GTF、BED12 的基因统计，**37 项全部一致**；`test_plot.py`：SVG/PDF、图注数字、逐碱基文本和窗口统计，**26 项全部一致**。
-- `test_compare.py`：15 对规则（嵌套、A/B 互换、互不嵌套、只差计数方式、碱基质量、配对重叠转移、D 与碱基质量和重叠同时不同、QUAL 缺失的去除、完全相同）× 多种区域（单个、多个、重叠的 BED、窗口、7 bp 窗口、被同一条 107 kb 长 read 跨过的两个区域），与对照逐碱基比较全部轨道（并检查轨道不超出比较区域），逐区间比较统计量、阈值翻转和四种计数原因的净值，逐行比较原因表（记录数、碱基数、plus、minus，含 `*_any`），逐条比较证据的类别、原因、A/B 碱基、plus、minus、计入片段和 `mate_record`，并用 Python 从 BAM 字节独立重算 `record_key`；另检查 A/B 互换、线程数无关、`replay` 和 `evidence -R`：**1576 项全部一致**。对照程序用逐位点的布尔数组独立实现贡献与原因归属，与 Go 的区段运算不共享代码。
-- `test_semantics.py`：期望值都是手写的固定例子（不来自 DepthTrace 或对照程序）：最小归因例子、65,535× 上下的深度、MAPQ 255、一致度无法计算、多个读组里的配对、CIGAR D/N、区域边界、相互抵消的两套规则、`NA` 与 0；2.1 新增评审的完全重叠配对转移、D 落在重叠内（A=s,J 对 B=s 时 +10 与 −10 相抵；对 B=default 时 +10 与 −90）、碱基质量（含等号、D 不受影响、QUAL `*` 保留与去除、碱基质量引起的重叠转移）、同一条 read 有多种不可判断属性时的计数、阈值等号、`de` 舍入、必需 flag 全部位、跨 64 kb 任务边界的配对（1 和 4 线程）、异常配对信息（同为 read 1、mate 未比对、mate 在另一条染色体、次要比对）、敏感性：**84 项全部一致**。
-- `test_replay.py`：三项复算结论、`-identity file/records`、记录摘要与线程数和任务划分无关且条数正确、BAM 重新压缩后记录摘要和证据稳定摘要不变而文件摘要改变、只改一条记录时身份和数值都报告改变、Δ 为 [+1, −1] 与 [0, 0] 的两个输入能区分、旧版界面清单只做弱核对并返回 3、界面导出的清单与结果包（改动一个碱基、互换两处差异、改动一个原因标签都被 `verify` 发现）：**23 项全部一致**。
-- `test_gui_compare.py`（需要 Playwright 和 Chrome）：界面规则对比、单击取证据（所选范围的 A/B 深度、差值分解、正负贡献与 IGV 位置、新增的证据列）、导出证据、复算清单与结果包，`replay` 和 `verify` 全部通过：**17 项全部一致**。
-- Go 单元测试：标签与一致度、区段运算、碱基质量切分、原因拆分、`record_key`、稳定摘要；2.2 新增：解压器对标准库（各种块大小、级别、存储块和固定码表，随机损坏的数据，以及把输入输出紧贴在不可访问的内存页旁检查越界）、CRC-32、向量循环对普通循环、数字格式化对标准库、两种输出编码器（解压后与原文相同）、最长 48 MB 的记录、比对摘要对直接读 BAM、按位集合对区段列表（随机 BAM 和随机规则，逐碱基、逐区间、逐原因比较）。汇编和通用代码都测。
-- **变异测试**：故意改错 2.1 新增逻辑中的 9 处（碱基质量门槛的等号、`mate_overlap`/`mate_transfer` 的区分、自身计入块与重叠的归属、`de` 容差、稳定摘要的列、记录摘要只取任务所属的记录、重叠只在先出现的一端合格时扣除、多种不可判断属性的计数、证据限于比较区域内的差异），每一处都会被上述测试发现。2.0 版的 11 处对比代码变异测试仍然适用。2.2 新增的快速路径另做了 13 处（按位集合的掩码、差异的正负号、门槛等号、重叠扣除、任务边界上的记录归属、两种编码器的匹配长度和距离、超长记录的偏移、舍入等），都会被单元测试发现。
+需要 Go 1.24 或更新版本，不需要其他库：
 
 ```bash
-python3 testdata/simbam.py /tmp/sim                      # 生成测试数据
-python3 testdata/run_tests.py ./depthtrace /tmp/sim        # 命令行对照测试
-python3 testdata/test_api.py ./depthtrace /tmp/sim         # 图形界面 API 对照测试
-python3 testdata/test_annot.py ./depthtrace /tmp/sim       # 基因统计对照测试
-python3 testdata/test_plot.py ./depthtrace /tmp/sim        # 命令行出图测试（需要 qpdf）
-python3 testdata/test_compare.py ./depthtrace /tmp/sim     # 规则对比、证据、复算（--quick 为精简版）
-python3 testdata/test_semantics.py ./depthtrace            # 计数规则的手写例子
-python3 testdata/test_replay.py ./depthtrace /tmp/sim      # 复算、输入身份、结果包
-python3 testdata/test_gui_compare.py ./depthtrace /tmp/sim # 界面规则对比（需要 Playwright）
-DEPTHTRACE="$PWD/depthtrace" sh examples/run_example.sh   # 复算随附的清单（需要 Python 3 和 NumPy）
+go build -o depthtrace .          # 当前平台；自动按 default.pgo（运行剖析）优化，约 20 秒
+packaging/release.sh              # 全部平台的安装包和源码包，写到 dist/
+go test ./... && ./depthtrace selftest
+sh testdata/run_all.sh ./depthtrace   # 全部测试脚本，约 10 分钟，需要 Python 3.9、numpy 和 6 GB 内存；装有 samtools 等时一并对照
 ```
 
-性能测试：`bench/fair_matrix.py`（评审第 6 节的公平对照，并与旧版本逐项比较，见上文「性能」）；`bench/workloads.py` 交替运行两个版本；`bench/crosscheck.py` 与 samtools / mosdepth / PanDepth 逐位点核对。测试数据用 `testdata/bigbench_gen.py`、`testdata/realbench_gen.py`（短读长）和 `testdata/longread_gen.py`（长读长）生成；`testdata/scenario_gen.py` 生成原因已知的规则对比示例（片段重复、缺失断点、配对重叠）。
-
-## 从源码编译与打包
-
-主程序只需要 Go 1.24 或更高版本，不依赖第三方 Go 模块。以下命令从源码根目录运行。生成图标需要 Python 3 和 Pillow，构建 macOS 应用需要 Python 3。
-
-```sh
-go build -o depthtrace .                                     # 当前平台
-sh build.sh                                                  # 交叉编译到 dist/
-python3 packaging/make_icons.py packaging/icons               # 生成图标
-python3 packaging/build_macos_app.py dist 2.2.1 packaging/icons  # 打包 DepthTrace.app
-sh packaging/build_linux_pkg.sh 2.2.1                         # 打包 Linux 程序
-```
-
-源码结构：
-
-- 读取：`inflate.go`（四路交错的 DEFLATE 解压）、`inflate_amd64.s`（由 `tools/gen_inflate_amd64.py` 生成）、`inflate_generic.go`（通用代码）、`crc_*.go/.s`（CRC-32）、`bgzf.go`（BGZF 读写）、`bam.go`（BAM 解析）、`index.go`（BAI/CSI 读取、查询、建立）、`cache.go`（分片 LRU 解压块缓存）、`tiles.go`（图形界面的比对摘要）。
-- 计数：`depth.go`（并行深度引擎与统计）、`simd*.go/.s`（逐碱基循环）、`posbits.go`（位置的按位集合）、`qual.go`（唯一比对、最优比对、一致度、比对长度、碱基质量）、`policy.go`（带版本号的计数规则，JSON 与简写）。
-- 规则对比：`compare.go`（一次解压按两套规则计数、差值归因、正负贡献、证据）、`cmpsets.go`（按位集合的快速路径）、`tracks.go`（逐碱基轨道）、`compare_cli.go`（`compare` / `evidence` / `replay` / `verify` / `policy` 命令）、`manifest.go`（复算清单、输入身份、输出内容摘要与稳定摘要）、`identity.go`（记录内容键）、`recipe.go`（其他工具的对应命令）。
-- 输出：`output.go`（PanDepth 格式）、`sites.go`（逐位点文本与编码）、`deflate.go`（级别 1 的压缩编码器）、`decimal.go`（数字格式化）、`plot.go`（命令行出图，SVG / PDF）。
-- 其他：`fasta.go`（参考序列与 GC）、`annot.go`（GFF3/GTF/BED 注释、基因搜索与统计）、`server.go`、`server_compare.go`（图形界面后端）、`web/index.html`（界面，单文件，无外部依赖）、`help_en.go`（英文帮助）、`profile.go` 和 `rss_*.go`（性能剖析、内存）。
+发行版用 Go 1.24 编译：更新的 Go 编出的程序要求更新的 macOS（Go 1.27 需要 macOS 13）。`.github/workflows/test.yml` 在 GitHub 的
+Linux、macOS（Intel、Apple 芯片）和 Windows 机器上安装并运行这些包。
 
 ## 许可证
 

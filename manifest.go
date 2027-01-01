@@ -23,13 +23,29 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 )
 
-const manifestFormat = "deptrace-manifest/2"
+// Manifest formats. /3 (DepthTrace) added threshold intervals, totals by row
+// and by union, reads counted in the exact regions only, and the annotation;
+// earlier formats carry the names the tool had then and stay readable.
+const manifestFormat = "depthtrace-manifest/3"
+
+var oldManifestFormats = []string{"deptrace-manifest/2", "bamdepth-manifest/1"}
+
+const toolName = "depthtrace"
+
+// appName is the name on figures and pages.
+const appName = "DepthTrace"
+
+// headerTool is the program name written into the comment lines of result
+// files. Replaying a manifest of an earlier release uses the name it had
+// (deptrace, bamdepth), so that equal results are equal to the last byte.
+var headerTool = toolName
 
 type Manifest struct {
 	Format      string            `json:"format"`
@@ -42,6 +58,7 @@ type Manifest struct {
 	Reference   *referenceInfo    `json:"reference,omitempty"`
 	Policies    map[string]Policy `json:"policies"`
 	Regions     []RegionInfo      `json:"regions,omitempty"`
+	Annotation  *annotationInfo   `json:"annotation,omitempty"`
 	Params      map[string]any    `json:"params,omitempty"`
 	Definitions map[string]string `json:"definitions,omitempty"`
 	Counts      map[string]uint64 `json:"counts,omitempty"`
@@ -62,6 +79,7 @@ type toolInfo struct {
 
 type inputInfo struct {
 	Role         string     `json:"role"`
+	Format       string     `json:"format,omitempty"` // "CRAM 3.1"; empty: BAM
 	Path         string     `json:"path"`
 	AbsPath      string     `json:"abs_path"`
 	Size         int64      `json:"size"`
@@ -71,6 +89,9 @@ type inputInfo struct {
 	ReadGroups   int        `json:"read_groups"`
 	SortOrder    string     `json:"sort_order,omitempty"`
 	Index        *indexInfo `json:"index,omitempty"`
+	// an index file that was not used, and why
+	IndexNote string    `json:"index_note,omitempty"`
+	IndexUse  *indexUse `json:"index_use,omitempty"`
 	// identity: "light" (size, mtime, header, index), "records" (+ digest of
 	// the records read) or "file" (+ SHA-256 of the whole file)
 	Identity   string       `json:"identity,omitempty"`
@@ -88,6 +109,33 @@ type recordsInfo struct {
 	SHA256 string `json:"sha256"`
 }
 
+type annotationInfo struct {
+	Path    string `json:"path"`
+	AbsPath string `json:"abs_path"`
+	Size    int64  `json:"size"`
+	SHA256  string `json:"sha256"`
+}
+
+func (m *Manifest) addAnnotation(path string) {
+	abs, _ := filepath.Abs(path)
+	if sum, n, err := fileSHA256(path); err == nil {
+		m.Annotation = &annotationInfo{Path: path, AbsPath: abs, Size: n, SHA256: sum}
+	}
+}
+
+// indexUse tells how the index of the run was found and compared with the
+// data.
+type indexUse struct {
+	Kind string `json:"kind"`
+	// "file", or "data": made from all records of the file in this run
+	Source string `json:"source"`
+	Path   string `json:"path,omitempty"`  // with "data": where it was saved
+	InMem  bool   `json:"memory_only"`     // no index file was read or written
+	Check  string `json:"check,omitempty"` // of a file: "quick" or "full", see -check-index
+	// index files that were found but do not fit the data
+	Rejected []rejectedIndex `json:"rejected,omitempty"`
+}
+
 type indexInfo struct {
 	Path   string `json:"path"`
 	Kind   string `json:"kind"`
@@ -100,6 +148,10 @@ type referenceInfo struct {
 	Sequences int       `json:"sequences"`
 	SQSHA256  string    `json:"sq_sha256"` // name, length and M5 of every @SQ line, in order
 	Used      []seqInfo `json:"used,omitempty"`
+	// the FASTA file given to read CRAM input; its sequences are checked
+	// against the MD5 sums of the CRAM file
+	Fasta    string `json:"fasta,omitempty"`
+	FastaAbs string `json:"fasta_abs,omitempty"`
 }
 
 type seqInfo struct {
@@ -132,8 +184,8 @@ func newManifest(cmd string, argv []string) *Manifest {
 	wd, _ := os.Getwd()
 	return &Manifest{
 		Format:      manifestFormat,
-		Tool:        toolInfo{Name: "DepthTrace", Version: version, Contract: countingContract, Policy: policyFormat, Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH},
-		Command:     append([]string{"depthtrace"}, argv[1:]...),
+		Tool:        toolInfo{Name: toolName, Version: version, Contract: countingContract, Policy: policyFormat, Go: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH},
+		Command:     append([]string{toolName}, argv[1:]...),
 		Workdir:     wd,
 		Created:     time.Now().Format(time.RFC3339),
 		Coordinates: "输出文件为 0-based 左闭右开（bedGraph、TSV 的 start/end），区域参数按 1-based 闭区间书写；region 字段给出 1-based 形式",
@@ -190,7 +242,7 @@ func (m *Manifest) addInput(bf *BamFile) {
 	for _, r := range bf.Refs {
 		fmt.Fprintf(h, "%s\t%d\n", r.Name, r.Len)
 	}
-	in := inputInfo{Role: "bam", Path: bf.Path, AbsPath: abs, Size: bf.Size, Mtime: bf.ModTime.UTC().Format(time.RFC3339Nano),
+	in := inputInfo{Role: "bam", Format: bf.cramVersion(), Path: bf.Path, AbsPath: abs, Size: bf.Size, Mtime: bf.ModTime.UTC().Format(time.RFC3339Nano),
 		HeaderSHA256: hex.EncodeToString(h.Sum(nil)), ReadGroups: bf.ReadGroups, SortOrder: bf.SortOrder}
 	for _, line := range strings.Split(bf.Header, "\n") {
 		if strings.HasPrefix(line, "@RG") {
@@ -201,9 +253,22 @@ func (m *Manifest) addInput(bf *BamFile) {
 			}
 		}
 	}
-	if bf.IdxPath != "" {
-		if sum, n, err := fileSHA256(bf.IdxPath); err == nil {
-			in.Index = &indexInfo{Path: bf.IdxPath, Kind: bf.IdxKind, Size: n, SHA256: sum}
+	bf.mu.RLock()
+	ix, path, kind, note, checked, rejected := bf.idx, bf.IdxPath, bf.IdxKind, bf.IdxNote, bf.checked, slices.Clone(bf.rejected)
+	bf.mu.RUnlock()
+	if path != "" {
+		if sum, n, err := fileSHA256(path); err == nil {
+			in.Index = &indexInfo{Path: path, Kind: kind, Size: n, SHA256: sum}
+		}
+	} else {
+		in.IndexNote = note
+	}
+	if ix != nil {
+		in.IndexUse = &indexUse{Kind: kind, Source: "file", Path: path, InMem: path == "", Check: "quick", Rejected: rejected}
+		if checked == "full" {
+			in.IndexUse.Check = checked
+		} else if ix.own {
+			in.IndexUse.Source, in.IndexUse.Check = "data", ""
 		}
 	}
 	m.Inputs = append(m.Inputs, in)
@@ -213,7 +278,11 @@ func (m *Manifest) addInput(bf *BamFile) {
 		for _, s := range sq {
 			fmt.Fprintf(h, "%s\t%d\t%s\n", s.Name, s.Length, s.M5)
 		}
-		m.Reference = &referenceInfo{Source: "BAM 头部 @SQ", Sequences: len(sq), SQSHA256: hex.EncodeToString(h.Sum(nil))}
+		m.Reference = &referenceInfo{Source: bf.format() + " 头部 @SQ", Sequences: len(sq), SQSHA256: hex.EncodeToString(h.Sum(nil))}
+		if fa := inputRef.Load(); fa != nil && bf.cram != nil {
+			m.Reference.Fasta = fa.Path
+			m.Reference.FastaAbs, _ = filepath.Abs(fa.Path)
+		}
 	}
 }
 
@@ -315,7 +384,7 @@ func (hw *hashWriter) writeZipped(z []byte) error {
 	var jobs [maxBatch]infJob
 	for p := 0; p < len(z); {
 		n, o := 0, window
-		for ; n < maxBatch && p < len(z); n++ {
+		for ; n < useBatch && p < len(z); n++ {
 			size, hlen, err := bgzfHeader(z[p:])
 			if err != nil {
 				return err
@@ -488,10 +557,24 @@ func readManifest(path string) (*Manifest, error) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if m.Format != manifestFormat && m.Format != "bamdepth-manifest/1" {
-		return nil, fmt.Errorf("%s 不是 DepthTrace 清单（format=%q）", path, m.Format)
+	if m.Format != manifestFormat && !contains(oldManifestFormats, m.Format) {
+		return nil, fmt.Errorf("%s 不是 depthtrace 清单（format=%q）", path, m.Format)
 	}
 	return &m, nil
+}
+
+// useReference takes over the reference a manifest was made with, unless
+// another one is given.
+func (m *Manifest) useReference() {
+	if inputRefPath != "" || m.Reference == nil {
+		return
+	}
+	for _, p := range []string{m.Reference.FastaAbs, m.Reference.Fasta} {
+		if _, err := os.Stat(p); p != "" && err == nil {
+			inputRefPath = p
+			return
+		}
+	}
 }
 
 // checkInputs compares a manifest's input fingerprints with the files now
@@ -507,7 +590,7 @@ func checkInputs(m *Manifest, files []*BamFile) []string {
 		now.addInput(bf)
 		cur := now.Inputs[0]
 		if cur.HeaderSHA256 != in.HeaderSHA256 {
-			diffs = append(diffs, fmt.Sprintf("%s: BAM 头部（样本、参考序列列表）已改变", in.Path))
+			diffs = append(diffs, fmt.Sprintf("%s: 头部（样本、参考序列列表）已改变", in.Path))
 		}
 		if cur.Size != in.Size {
 			diffs = append(diffs, fmt.Sprintf("%s: 文件大小已改变（%d → %d 字节）", in.Path, in.Size, cur.Size))

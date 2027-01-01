@@ -79,6 +79,7 @@ type tileParts uint8
 const (
 	tileQuals tileParts = 1 << iota // for identity, length and unique-read filters
 	tilePairs                       // for the overlap of mates
+	tileIdent                       // the identity in tileQuals is there, too
 )
 
 // tileQual holds what qualPass looks at.
@@ -121,6 +122,24 @@ func (f *Filter) tileParts() (p tileParts) {
 	}
 	if f.NoOverlap {
 		p |= tilePairs
+	}
+	if f.MinIdent > 0 {
+		p |= tileIdent
+	}
+	return
+}
+
+// cramNeed returns what has to be decoded for the parts. Only the identity
+// can need the reference sequence.
+func (p tileParts) cramNeed() (n cramNeed) {
+	if p&tileQuals != 0 {
+		n |= cnTags
+	}
+	if p&tileIdent != 0 {
+		n |= cnTags | cnNM
+	}
+	if p&tilePairs != 0 {
+		n |= cnPair | cnMate | cnRG
 	}
 	return
 }
@@ -298,6 +317,9 @@ func refOps(dst []uint32, pos int64, cig []byte) (ops []uint32, end int64, block
 	for i := 0; i+4 <= len(cig); i += 4 {
 		c := binary.LittleEndian.Uint32(cig[i:])
 		l := c >> 4
+		if l == 0 {
+			continue
+		}
 		switch c & 15 {
 		case cMatch, cEqual, cDiff:
 			blocks = true
@@ -323,6 +345,9 @@ func refOps(dst []uint32, pos int64, cig []byte) (ops []uint32, end int64, block
 // It returns nil without an error if they cannot be summarized.
 func (w *worker) makeTiles(tid int, i0, i1 int64, need tileParts) ([]*tile, error) {
 	bf := w.file
+	if bf.cram == nil && need&tileQuals != 0 {
+		need |= tileIdent // costs nothing in a BAM file
+	}
 	ts, te := i0<<tileShift, i1<<tileShift
 	n := int(i1 - i0)
 	for len(w.makers) < n {
@@ -422,14 +447,12 @@ func (w *worker) makeTiles(tid int, i0, i1 int64, need tileParts) ([]*tile, erro
 	chunks := bf.index().Query(tid, ts, te)
 	w.rr.share, w.rr.near = nil, bf.index().nearEnd(tid, te)
 	w.rr.bulk = true // the tiles are kept, not the blocks
-	defer func() { w.rr.near, w.rr.bulk = 0, false }()
-	for _, c := range chunks {
-		if err := w.rr.scan(c.Beg, c.End, cb); err != nil {
-			return nil, err
-		}
-		if stop {
-			break
-		}
+	w.rr.need = need.cramNeed()
+	defer func() { w.rr.near, w.rr.bulk, w.rr.need = 0, false, cnAll }()
+	p := &proof{tid: int32(tid), ts: ts, te: te, chunks: chunks}
+	bf.prove([]*proof{p})
+	if err := w.rr.read(p, &stop, func(beg, end uint64) error { return w.rr.scan(beg, end, cb) }); err != nil {
+		return nil, err
 	}
 	out := make([]*tile, n)
 	for j, m := range makers {
@@ -499,12 +522,16 @@ func tilesFor(bf *BamFile, segs []*Segment, need tileParts, threads int, all map
 		r.cbytes = chunkBytes(ix.Query(r.tid, r.i0<<tileShift, r.i1<<tileShift))
 		// a compressed record takes 50 bytes or more, a summary 8; quality
 		// attributes 24 more, mates 8
-		e := r.cbytes / 5
+		cb := r.cbytes
+		if r.file.cram != nil {
+			cb *= 3
+		}
+		e := cb / 5
 		if r.need&tileQuals != 0 {
-			e += r.cbytes / 2
+			e += cb / 2
 		}
 		if r.need&tilePairs != 0 {
-			e += r.cbytes / 5
+			e += cb / 5
 		}
 		size += e
 		cbytes += r.cbytes
@@ -654,9 +681,13 @@ func (w *worker) fillTiles(t *task, flt *Filter, tl []*tile) {
 	w.reads, w.noIdent, w.mapq255, w.noQual = 0, 0, 0, 0
 	ts, te := t.ts, t.te
 	first := ts // alignments from here on are counted as reads by this task
-	if ts == t.seg.Start {
+	switch {
+	case t.exact != nil:
+		first = math.MaxInt64 // t.owns tells
+	case ts == t.seg.Start:
 		first = math.MinInt64
 	}
+	own := func(pos, end int64) bool { return pos >= first || t.exact != nil && t.owns(pos, end) }
 	excl, incl, minQ := flt.flagsAndMapQ()
 	var ops cigarOps
 	ops.init(flt.CountDel)
@@ -681,20 +712,20 @@ func (w *worker) fillTiles(t *task, flt *Filter, tl []*tile) {
 				return
 			}
 			if !simple {
-				w.tileRecord(diff, ts, te, first, pos, r, tl, i, flt, minQ, &ops)
+				w.tileRecord(diff, ts, te, own, pos, r, tl, i, flt, minQ, &ops)
 				return
 			}
 			if r>>recOps&1 == 0 {
 				if e := pos + int64(r>>recLen); e > ts {
 					diff[at(pos-ts)]++
 					diff[at(e-ts)]--
-					if pos >= first {
+					if own(pos, e) {
 						reads++
 					}
 				}
 				return
 			}
-			if ops.add(diff, pos-ts, tl.cigar(r)) > 0 && pos >= first {
+			if e := ops.add(diff, pos-ts, tl.cigar(r)); e > 0 && own(pos, ts+e) {
 				reads++
 			}
 		}
@@ -715,7 +746,7 @@ func (w *worker) fillTiles(t *task, flt *Filter, tl []*tile) {
 			if pos >= te {
 				break
 			}
-			if simple && r>>recOps&1 == 0 && pos >= ts {
+			if simple && r>>recOps&1 == 0 && pos >= ts && t.exact == nil {
 				if x := pos - ts; ok[r>>recFlag&255] && int(r>>recMapQ&255) >= minQ {
 					e := min(x+int64(r>>recLen), int64(n))
 					if e > 0 {
@@ -740,7 +771,7 @@ func (t *tile) cigar(r uint64) []byte {
 
 // tileRecord adds one alignment that passed the flag and MAPQ filters, i-th
 // of its tile, with the rules of worker.fill.
-func (w *worker) tileRecord(diff []int32, ts, te, first, pos int64, r uint64, tl *tile, i int, flt *Filter, minQ int, ops *cigarOps) {
+func (w *worker) tileRecord(diff []int32, ts, te int64, own func(pos, end int64) bool, pos int64, r uint64, tl *tile, i int, flt *Filter, minQ int, ops *cigarOps) {
 	unknown := false
 	if flt.needQual() {
 		q := &tl.quals[i]
@@ -762,12 +793,13 @@ func (w *worker) tileRecord(diff []int32, ts, te, first, pos int64, r uint64, tl
 		w.blocks, x = refBlocks(w.blocks[:0], pos, tl.cigar(r), flt.CountDel)
 	}
 	bl := w.blocks
-	if len(bl) == 0 || bl[len(bl)-1].e <= ts {
+	none := len(bl) == 0 || spanEnd(bl) <= ts
+	if none && !(flt.OverlapFirst && x > ts) { // else the mate has to know of it
 		return
 	}
 	mq255 := minQ > 0 && r>>recMapQ&255 == 255
 	dropU, drop255 := unknown && flt.NoIdentDrop, mq255 && flt.MapQ255Drop
-	if pos >= first {
+	if !none && own(pos, spanEnd(bl)) {
 		if unknown && !drop255 {
 			w.noIdent++
 		}
@@ -807,6 +839,6 @@ func (w *worker) tileRecord(diff []int32, ts, te, first, pos int64, r uint64, tl
 		}
 		delete(w.mates, p.id)
 	} else if p.first {
-		w.mates[p.id] = mateRec{blocks: append([]span(nil), bl...), pos: pos, mpos: mpos, readEnd: end}
+		w.mates[p.id] = mateRec{blocks: flt.forMate(bl, pos, x), pos: pos, mpos: mpos, readEnd: end}
 	}
 }

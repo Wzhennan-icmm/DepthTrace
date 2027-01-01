@@ -33,6 +33,8 @@ const (
 	fPaired    = 0x1
 	fUnmapped  = 0x4
 	fMateUnmap = 0x8
+	fReverse   = 0x10
+	fMateRev   = 0x20
 	fRead1     = 0x40
 	fRead2     = 0x80
 	fSecondary = 0x100
@@ -46,6 +48,7 @@ type Ref struct {
 	Len      int64  `json:"len"`
 	Mapped   uint64 `json:"mapped"`
 	Unmapped uint64 `json:"unmapped"`
+	Data     bool   `json:"data,omitempty"` // the index has alignments (a CRAM index does not count them)
 }
 
 var fileIDs atomic.Uint64
@@ -67,19 +70,34 @@ type BamFile struct {
 	ReadGroups int  // @RG lines in the header
 	MultiRG    bool // several read groups: mates are matched within a read group
 
-	f       *os.File
+	f       *dataFile
+	cram    *cramFile // a CRAM file; nil: BAM
 	mu      sync.RWMutex
 	idx     *Index
 	IdxPath string
-	IdxKind string // "BAI", "CSI", "" (none)
-	IdxNote string
+	IdxKind string // "BAI", "CSI", "CRAI", "" (none)
+	IdxNote string // why an index file was not used, or what to know about it
+	Warn    string // the file looks incomplete
+	// an index file knows of data behind the end of the file
+	cutShort error
+	rejected []rejectedIndex // index files that were not used
+	checked  string          // "full": the index in use has been compared with the whole file
+	renewing sync.Mutex      // the viewer replaces the index
+	find     *finder         // for idx
+}
+
+// rejectedIndex is an index file that does not fit its data file.
+type rejectedIndex struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
 }
 
 func le16(b []byte) uint16 { return binary.LittleEndian.Uint16(b) }
 func le32(b []byte) uint32 { return binary.LittleEndian.Uint32(b) }
 func le64(b []byte) uint64 { return binary.LittleEndian.Uint64(b) }
 
-// OpenBam opens a BAM file, parses its header and loads the index if present.
+// OpenBam opens a BAM or CRAM file, parses its header and loads the index if
+// present.
 func OpenBam(path string) (*BamFile, error) {
 	path = filepath.Clean(path)
 	f, err := os.Open(path)
@@ -95,26 +113,78 @@ func OpenBam(path string) (*BamFile, error) {
 		f.Close()
 		return nil, fmt.Errorf("%s 是目录", path)
 	}
-	bf := &BamFile{ID: fileIDs.Add(1), Path: path, Name: filepath.Base(path), Size: st.Size(), ModTime: st.ModTime(), f: f}
-	if err := bf.readHeader(); err != nil {
+	bf := &BamFile{ID: fileIDs.Add(1), Path: path, Name: filepath.Base(path), Size: st.Size(), ModTime: st.ModTime(), f: newDataFile(f)}
+	if isCram(f) {
+		if err := bf.openCram(); err != nil {
+			f.Close()
+			return nil, fmt.Errorf("读取 CRAM 头失败: %w", err)
+		}
+		if err := openInputRef(); err != nil {
+			f.Close()
+			return nil, err
+		}
+	} else if err := bf.readHeader(); err != nil {
 		f.Close()
-		if errors.Is(err, errNotBGZF) {
-			lower := strings.ToLower(path)
-			if strings.HasSuffix(lower, ".cram") {
-				return nil, errors.New("暂不支持 CRAM，请先用 samtools view -b 转成 BAM")
-			}
-			if strings.HasSuffix(lower, ".sam") {
-				return nil, errors.New("SAM 文本格式请先转换：samtools sort -o x.bam x.sam && samtools index x.bam")
-			}
+		if errors.Is(err, errNotBGZF) && strings.HasSuffix(strings.ToLower(path), ".sam") {
+			return nil, errors.New("SAM 文本格式请先转换：samtools sort -o x.bam x.sam && samtools index x.bam")
 		}
 		return nil, fmt.Errorf("读取 BAM 头失败: %w", err)
 	}
+	bf.headerFields()
+	if len(bf.Refs) == 0 {
+		f.Close()
+		return nil, fmt.Errorf("%s 头中没有参考序列（@SQ），像是还没有比对的数据（uBAM）；请先比对到参考基因组", bf.format())
+	}
+	if !bf.hasEOF() {
+		bf.Warn = bf.Name + " 末尾没有结束标记，文件可能不完整（例如没有下载或复制完）"
+	}
+	sampled := make(chan struct{})
+	go func() {
+		bf.sampleReads()
+		close(sampled)
+	}()
 	bf.loadIndex()
-	bf.sampleReads()
+	<-sampled
 	return bf, nil
 }
 
-func (bf *BamFile) Close() { bf.f.Close() }
+func (bf *BamFile) Close() {
+	bf.f.Close()
+	if bf.cram != nil {
+		cramSliceCache.drop(bf.ID)
+	}
+}
+
+// hasEOF looks for the mark at the end of a complete file: an empty BGZF
+// block, or a container with the letters EOF as its position. Files written
+// by very old programs do not have it.
+func (bf *BamFile) hasEOF() bool {
+	n := min(bf.Size, 40)
+	b := make([]byte, n)
+	if _, err := bf.f.ReadAt(b, bf.Size-n); err != nil && err != io.EOF {
+		return true
+	}
+	if bf.cram != nil {
+		return bf.cram.major == 2 && bf.cram.minor == 0 || bytes.Contains(b, []byte{0xe0, 'E', 'O', 'F'})
+	}
+	return bytes.HasSuffix(b, bgzfEOF)
+}
+
+// cramVersion is "CRAM 3.1" or the like, or empty for a BAM file.
+func (bf *BamFile) cramVersion() string {
+	if bf.cram == nil {
+		return ""
+	}
+	return fmt.Sprintf("CRAM %d.%d", bf.cram.major, bf.cram.minor)
+}
+
+// format names the file format.
+func (bf *BamFile) format() string {
+	if bf.cram != nil {
+		return "CRAM"
+	}
+	return "BAM"
+}
 
 func (bf *BamFile) index() *Index {
 	bf.mu.RLock()
@@ -125,11 +195,13 @@ func (bf *BamFile) index() *Index {
 func (bf *BamFile) setIndex(ix *Index, path, kind, note string) {
 	bf.mu.Lock()
 	bf.idx, bf.IdxPath, bf.IdxKind, bf.IdxNote = ix, path, kind, note
+	bf.find = &finder{bf: bf, ix: ix}
 	if ix != nil {
 		for i := range bf.Refs {
 			if i < len(ix.Refs) {
 				bf.Refs[i].Mapped = ix.Refs[i].Mapped
 				bf.Refs[i].Unmapped = ix.Refs[i].Unmapped
+				bf.Refs[i].Data = len(ix.Refs[i].Bins) > 0 || len(ix.Refs[i].slices) > 0
 			}
 		}
 	}
@@ -137,7 +209,7 @@ func (bf *BamFile) setIndex(ix *Index, path, kind, note string) {
 }
 
 func (bf *BamFile) readHeader() error {
-	br := newBlockReader(bf.f, bf.Size, 1<<20)
+	br := newBlockReader(bf.f, bf.Size, 128<<10)
 	br.seek(0, 0)
 	var z inflater
 	var ubuf []byte
@@ -205,6 +277,11 @@ func (bf *BamFile) readHeader() error {
 			break
 		}
 	}
+	return nil
+}
+
+// headerFields takes the sort order, sample and read groups from the header.
+func (bf *BamFile) headerFields() {
 	for _, line := range strings.Split(bf.Header, "\n") {
 		fields := strings.Split(strings.TrimRight(line, "\r"), "\t")
 		switch fields[0] {
@@ -224,7 +301,6 @@ func (bf *BamFile) readHeader() error {
 		}
 	}
 	bf.MultiRG = bf.ReadGroups > 1
-	return nil
 }
 
 // RefID resolves a reference name, also trying with/without a "chr" prefix.
@@ -336,6 +412,18 @@ func findCGTag(a []byte) ([]byte, bool) {
 	return nil, false
 }
 
+// cigarReadLen returns the number of read bases a CIGAR accounts for.
+func cigarReadLen(cig []byte) (l int64) {
+	for i := 0; i+4 <= len(cig); i += 4 {
+		c := le32(cig[i:])
+		switch c & 15 {
+		case cMatch, cIns, cSoft, cEqual, cDiff:
+			l += int64(c >> 4)
+		}
+	}
+	return l
+}
+
 func cigarRefLen(cig []byte) int64 {
 	var l int64
 	for i := 0; i+4 <= len(cig); i += 4 {
@@ -365,11 +453,18 @@ func recordEnd(rec []byte, pos int64) int64 {
 func (bf *BamFile) sampleReads() {
 	var lens, spans []int
 	rr := newRecordReader(bf.f, bf.Size)
+	if bf.cram != nil {
+		rr.file, rr.need = bf, 0
+	}
 	_ = rr.scan(bf.FirstVoff, ^uint64(0), func(rec []byte, voff uint64) bool {
 		flag := le16(rec[14:])
 		if flag&(fUnmapped|fSecondary|fSupp) == 0 && int32(le32(rec[0:])) >= 0 {
 			if cig, ok := recordCigar(rec); ok {
-				lens = append(lens, int(int32(le32(rec[16:]))))
+				n := int(int32(le32(rec[16:])))
+				if bf.cram != nil { // decoded without the bases
+					n = int(cigarReadLen(cig))
+				}
+				lens = append(lens, n)
 				spans = append(spans, int(cigarRefLen(cig)))
 			}
 		}
@@ -388,13 +483,12 @@ func (bf *BamFile) sampleReads() {
 	bf.SpanP99 = spans[len(spans)*99/100]
 }
 
-// maxBatch is the number of blocks decompressed at a time: enough to keep the
-// lanes of the decoder busy, few enough for them to stay in the L2 cache.
-const (
-	maxBatch   = 8
-	readWindow = 1 << 20 // bytes per file read
-	longRecord = 1 << 20 // records larger than this do not move for every batch
-)
+// maxBatch (inflate_*.go) is the number of blocks decompressed at a time:
+// enough to keep the lanes of the decoder busy, few enough for them to stay in
+// the L2 cache.
+const longRecord = 1 << 20 // records larger than this do not move for every batch
+
+const readWindow = 512 << 10 // bytes per file read
 
 // recordReader iterates over BAM records between two virtual offsets.
 type recordReader struct {
@@ -418,6 +512,15 @@ type recordReader struct {
 	share     []cacheRange // compressed offsets shared with neighbouring tasks
 	track     bool         // a worker's reader (profiled)
 	bulk      bool         // more than the block cache can hold: share only
+
+	need  cramNeed       // CRAM: what the caller looks at
+	slice *cramSliceData // CRAM: memory of the last slice
+	next  cramNext       // CRAM: the slice after it, if read already
+	addr  int64          // CRAM: of the slice that is parsed
+	lines *craiLines     // CRAM: of the index, to be compared with the slices
+
+	edge  edge // see proof.go
+	probe *prober
 }
 
 // readBlock is a decompressed block in recordReader.mem.
@@ -452,13 +555,16 @@ func (r *recordReader) useCache(off int64) bool {
 }
 
 func newRecordReader(ra io.ReaderAt, size int64) *recordReader {
-	return &recordReader{br: newBlockReader(ra, size, readWindow), crc: true}
+	return &recordReader{br: newBlockReader(ra, size, readWindow), crc: true, need: cnAll}
 }
 
 // scan calls fn for every record whose start virtual offset is in
 // [beg, end). fn receives the record without its 4-byte length prefix and
 // returns false to stop. Records spanning block boundaries are handled.
 func (r *recordReader) scan(beg, end uint64, fn func(rec []byte, voff uint64) bool) error {
+	if r.file != nil && r.file.cram != nil {
+		return r.scanCram(beg, end, fn)
+	}
 	return r.batches(beg, end, func(mem []byte, p, n, stop int) (int, bool, error) {
 		cur, curEnd := 0, r.blks[0].end // the block p is in
 		seen, seenEnd := 0, r.base      // blocks counted in bytesRead
@@ -521,6 +627,9 @@ func recordAt(mem []byte, p, n int) (int, error) {
 // right before the next one; a very long one stays, and the next batch goes
 // behind the last, as long as there is room.
 func (r *recordReader) batches(beg, end uint64, parse func(mem []byte, p, n, stop int) (int, bool, error)) error {
+	if r.file != nil && r.file.cram != nil {
+		return r.batchesCram(beg, end, parse)
+	}
 	uoff := int(beg & 0xffff)
 	endC, endU := int64(end>>16), int(end&0xffff)
 	toEOF := end == ^uint64(0)
@@ -533,7 +642,7 @@ func (r *recordReader) batches(beg, end uint64, parse func(mem []byte, p, n, sto
 	p, n := 0, 0 // data not used yet: mem[p:n]
 	var pendErr error
 	r.nb, r.base = 0, 0
-	for batch := maxLanes; ; batch = min(2*batch, maxBatch) {
+	for batch := useLanes; ; batch = min(2*batch, useBatch) {
 		// What is left is an incomplete record. Without one, stop at the end.
 		carry := n - p
 		first := r.nb == 0
@@ -547,7 +656,7 @@ func (r *recordReader) batches(beg, end uint64, parse func(mem []byte, p, n, sto
 			r.pendVoff = r.voffset(p)
 		}
 		if r.near > 0 && r.br.pos >= r.near {
-			batch = maxLanes
+			batch = useLanes
 		}
 		if room := batch * bgzfMaxBlock; carry > longRecord && len(r.mem)-n >= room {
 			r.base = n
@@ -555,7 +664,7 @@ func (r *recordReader) batches(beg, end uint64, parse func(mem []byte, p, n, sto
 			base := max(window, carry)
 			mem := r.mem
 			if need := base + room; len(mem) < need {
-				if carry > longRecord {
+				if carry > window { // long records: the next may be longer
 					need += carry
 				}
 				mem = make([]byte, need)
@@ -644,22 +753,34 @@ func (r *recordReader) batches(beg, end uint64, parse func(mem []byte, p, n, sto
 		}
 		if first {
 			if uoff > r.blks[0].end-r.blks[0].start {
-				return fmt.Errorf("虚拟偏移超出块范围 @%d", r.blks[0].coff)
+				return fmt.Errorf("%w（虚拟偏移超出块范围 @%d）", errNoRecord, r.blks[0].coff)
 			}
 			p = base + uoff
+			if r.edge.on {
+				if err := r.edge.begin(r, mem, base, p, n); err != nil {
+					return err
+				}
+			}
 		}
 		var more bool
 		if p, more, err = parse(mem, p, n, stop); err != nil {
 			return fmt.Errorf("%w @ voffset %d", err, r.voffset(p))
 		}
 		if !more || p >= stop {
+			if r.edge.on {
+				r.edge.end(r, mem, p, n)
+			}
 			return nil
 		}
 	}
 }
 
-// voffset returns the virtual offset of position p in mem.
+// voffset returns the virtual offset of position p in mem, for CRAM files that
+// of its slice.
 func (r *recordReader) voffset(p int) uint64 {
+	if r.file != nil && r.file.cram != nil {
+		return cramVoff(r.addr, 0)
+	}
 	if p < r.base {
 		return r.pendVoff
 	}

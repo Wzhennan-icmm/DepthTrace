@@ -1,15 +1,15 @@
 {
-  "format": "deptrace-manifest/2",
+  "format": "depthtrace-manifest/3",
   "tool": {
-    "name": "deptrace",
-    "version": "2.1.0",
+    "name": "depthtrace",
+    "version": "2.6.0",
     "counting_contract": "deptrace-counting/3",
     "policy_format": "deptrace-policy/1",
-    "go": "go1.24.7",
+    "go": "go1.24.13",
     "platform": "linux/amd64"
   },
   "command": [
-    "deptrace",
+    "depthtrace",
     "compare",
     "-i",
     "demo/scenario.bam",
@@ -21,22 +21,24 @@
     "q=30,P,s",
     "-T",
     "10,20",
+    "-g",
+    "genes.gff3",
     "-evidence",
     "-identity",
     "file",
     "-o",
     "expected"
   ],
-  "workdir": ".",
-  "created": "2026-12-11T23:11:53+08:00",
+  "workdir": "/tmp/depthtrace/examples",
+  "created": "2026-12-31T09:48:52+08:00",
   "coordinates": "输出文件为 0-based 左闭右开（bedGraph、TSV 的 start/end），区域参数按 1-based 闭区间书写；region 字段给出 1-based 形式",
   "inputs": [
     {
       "role": "bam",
       "path": "demo/scenario.bam",
-      "abs_path": "demo/scenario.bam",
+      "abs_path": "/tmp/depthtrace/examples/demo/scenario.bam",
       "size": 2247580,
-      "mtime": "2026-12-11T15:11:48.398275268Z",
+      "mtime": "2026-12-31T01:48:51.955613759Z",
       "header_sha256": "b531679f2c9649702f9afab50e9d7d748603b05037bdea6631537e535e995d24",
       "samples": [
         "SCENARIO"
@@ -47,7 +49,14 @@
         "path": "demo/scenario.bam.bai",
         "kind": "BAI",
         "size": 440,
-        "sha256": "99bc15763f2f02871f01218ec4c1e5196056570399c39b9d0b2430019c97096f"
+        "sha256": "8b9a29570a177ec70299ac7ff7ce7ec54ef6f04c5646fd463c4781e92f3e0421"
+      },
+      "index_use": {
+        "kind": "BAI",
+        "source": "file",
+        "path": "demo/scenario.bam.bai",
+        "memory_only": false,
+        "check": "quick"
       },
       "identity": "file",
       "file_sha256": "ad73459d44b7f599a59adf19aac0412eec2183f907a4a7b6a3f0cbb8a9cd7b66",
@@ -115,9 +124,16 @@
       "region": "chrS:1-120000"
     }
   ],
+  "annotation": {
+    "path": "genes.gff3",
+    "abs_path": "/tmp/depthtrace/examples/genes.gff3",
+    "size": 623,
+    "sha256": "7da679303fbbe6a020c85dc4b2546a1b0dac61c64bf76fb838b530a396cabe8f"
+  },
   "params": {
     "bed": "",
     "evidence": true,
+    "flips": "all",
     "thresholds": [
       10,
       20
@@ -128,19 +144,27 @@
   "definitions": {
     "attribution": "贡献在比较区域内不同的记录各属一类：A_only（A 计数而 B 排除，原因 = B 不满足的全部条件）、B_only（反之）、counting（两边都计数但计入的位置不同）。counting 的每个差异位置只有一个原因：记录自身的计入块不同处为 count_deletions（D 位置）或 base_quality（M/=/X 位置），其余为扣除的配对重叠不同：只有一套规则按重叠计一次为 mate_overlap，两套都按重叠计一次但重叠在两端之间转移为 mate_transfer；delta_sum = A_only_bases − B_only_bases + counting_bases",
     "contribution": "记录在规则 P 下的贡献 c_P = 计入的比对块（M/=/X 中碱基质量 ≥ 阈值的碱基；规则计入缺失时加上 CIGAR D）减去被扣除的配对重叠；不满足 P 的记录贡献为空",
+    "counts": "reads 与不可判断 reads 的计数：从记录起点到该规则下最后一个计入碱基的范围与比较区域的并集相交的记录，每条只计一次；区间之间的空隙不计入",
     "coverage": "A_cov1(%)、B_cov1(%) = 深度 ≥1 的碱基占区间长度的百分比",
+    "deletions": "CIGAR D 只在规则计入缺失（J）时计入，没有碱基，不看碱基质量门槛（samtools depth -J -q 看缺失后面一个碱基的质量）；N、I、S、H、P 从不计入",
     "delta": "Δ(x) = D_A(x) − D_B(x)；区间差 delta_sum = Σ Δ(x)，单位 read-bases",
+    "denominators": "summary.by_row 按输入行累计（重叠或重复的区间会重复计入，分母为各行长度之和），summary.by_union 按并集去重（每个碱基只计一次，分母为并集长度）；summary 顶层的合计沿用按行累计",
     "gross": "plus = 只在 A 下计入的位置数 |c_A ∖ c_B|，minus = 只在 B 下计入的位置数 |c_B ∖ c_A|；净值 = plus − minus",
     "identity_rounding": "一致度阈值含等号；由 NM 或 =/X 计算的一致度为精确比值，直接比较；由 de 标签（32 位浮点）得到的 1 − de 允许 1e-6 的舍入容差",
     "mate_overlap": "规则按配对重叠计一次时，重叠部分从文件中后出现的一端（起点较大；起点相同则为后一条记录）扣除，先出现的一端保留；只有先出现的一端满足该规则且在该处计入碱基时才扣除",
+    "mate_overlap_once": "s：两端都是主比对、互相指向对方的一对记录，后出现的一端不再计入先出现的一端已经计入的位置，先出现的一端在某处是缺失、剪接或低质量碱基时后一端照常计入；s=first（mate_overlap_rule 为 first）：后出现的一端在先出现的一端结束之前一律不计（samtools depth -s 的做法）",
     "mate_pairs": "配对两端按读组（文件有多个 @RG 时）与 read 名配对，并要求 read 端不同、位置互相指向",
     "mean": "区间深度和 / 区间长度（长度含零深度碱基）",
+    "missing_quality": "没有碱基质量（QUAL 为 *）的记录只在设置碱基质量门槛时特殊：keep（默认）计入全部 M/=/X 碱基，drop 整条去除，noseq 只去除连 SEQ 也没有的记录（samtools depth -q 的做法）；符合其余条件的条数记在 counts 的 base_quality_unknown",
     "missing_reference": "样本缺少参考序列时不参与比较（区域解析失败），参考内零覆盖记为 0",
+    "missing_sequence": "没有序列（SEQ 为 *，多为次要比对）的记录按 CIGAR 计数，与有序列的记录相同；它也没有碱基质量，设置碱基质量门槛时按 missing_quality 处理",
     "quantiles": "中位数、P10、P90 为最近秩（rank = ceil(p·L)），A、B 各自由逐碱基深度独立计算，不由原因相加",
     "record_id": "evidence 中的 record_id 为记录在 BAM 中的 BGZF 虚拟偏移（v:十六进制），同一文件内唯一，文件重新压缩后会改变；mate_record 为扣除重叠的另一端的 record_id",
     "record_key": "evidence 中的 record_key = 记录 11 个 SAM 必需字段（QNAME…QUAL，samtools view 的写法，制表符连接）的 SHA-256 前 16 位十六进制，不随文件压缩方式改变，可区分同名 reads 的主/补充比对",
     "records_digest": "inputs[].records.sha256 = 每条记录（block_size 之后的全部字节）的 SHA-256 依文件顺序连接后的 SHA-256；不受 BGZF 分块、压缩等级和索引影响",
     "stable_sha256": "evidence 去掉 record_id、mate_record 两列（与 BGZF 布局绑定）后的内容摘要；同一批记录从重新压缩的 BAM 读出时不变",
+    "supplementary": "补充比对（0x800）默认计入，不参与配对重叠去重；P 去除次要比对和补充比对（samtools depth -s 只按名字配对，补充比对也参与）",
+    "threshold_states": "threshold_T.bed 把比较区域的并集按每个碱基的状态连成区间：newly_below（A≥T 且 B\u003cT）、newly_above（B≥T 且 A\u003cT）、always_low（两边都 \u003cT，包括两边都为 0）、always_sufficient（两边都 ≥T）；newly_below 的总长 = by_union 的 lost_T",
     "thresholds": "lost_T = A≥T 且 B\u003cT 的碱基数；gained_T = B≥T 且 A\u003cT 的碱基数",
     "undetermined": "MAPQ=255 视为不可用；设置 MAPQ 门槛时按规则 mapq255 处理；一致度无法计算时按 identity_unknown 处理；设置碱基质量门槛时没有碱基质量（QUAL 为 *）的记录按 base_quality_unknown 处理；三类在其余条件都满足时计数（counts），无论保留或去除"
   },
@@ -148,9 +172,11 @@
     "A_base_quality_unknown": 0,
     "A_identity_unknown": 0,
     "A_mapq255": 0,
+    "A_reads": 23615,
     "B_base_quality_unknown": 0,
     "B_identity_unknown": 0,
     "B_mapq255": 0,
+    "B_reads": 21261,
     "evidence_records": 6202
   },
   "outputs": [
@@ -169,54 +195,75 @@
       "content_sha256": "317bbee1cd1995415ee69e607cbe7bda60b77374be54c0b6bc0fd5cdf7ed3d0d"
     },
     {
+      "file": "totals.tsv",
+      "kind": "numeric",
+      "bytes": 1163,
+      "lines": 13,
+      "content_sha256": "bfee0020b7804c351b9fc72512161d756f684aeb15b37d88d5d7a84ff4d04a81"
+    },
+    {
+      "file": "threshold_10.bed",
+      "kind": "numeric",
+      "bytes": 1311,
+      "lines": 12,
+      "content_sha256": "f524128449a7407e599114b6beeea0767395a91834eb86c6b362ce471fbb355d"
+    },
+    {
+      "file": "threshold_20.bed",
+      "kind": "numeric",
+      "bytes": 71037,
+      "lines": 662,
+      "content_sha256": "ad25f2b2cc1d808244bfc77b26ae4cbd3fe403400027110562c258fa1f82fd2a"
+    },
+    {
       "file": "evidence.tsv",
       "kind": "numeric",
-      "bytes": 1137831,
+      "bytes": 1137833,
       "lines": 6206,
-      "content_sha256": "6e1fd1694db9875d4da623aa78e3154c7b5fb1f3e2f89a11f41a47d51398b8b8",
+      "content_sha256": "f7579ad8693ab55a5dd8a2ac6105b2fff22d90931f20edc898aac217aefe9e1b",
       "stable_sha256": "48bd35c4612f516ed865dad419fdcc34935de87d0fa29415d1b32c49f66e0e14"
     },
     {
       "file": "depth_A.bedGraph",
       "kind": "numeric",
-      "bytes": 720352,
+      "bytes": 720354,
       "lines": 35745,
-      "content_sha256": "3e3ea4cecfed129e20c62fe47eaef39f7d7f7a9177a37e6de03d3c301bee51ce"
+      "content_sha256": "3c91923df4adcf228cbfb5ffb612d1453e6b36424befe425c80595f717f5070d"
     },
     {
       "file": "depth_B.bedGraph",
       "kind": "numeric",
-      "bytes": 556203,
+      "bytes": 556205,
       "lines": 27578,
-      "content_sha256": "4100251a219bb379583093b6d51f7916e64534119123c68e5bf7948425e0aa8a"
+      "content_sha256": "945915309c95e2d15caa2d7e7626e2b5846d8c03b43a6f600bb6df9364b1fdf3"
     },
     {
       "file": "depth_delta.bedGraph",
       "kind": "numeric",
-      "bytes": 212080,
+      "bytes": 212082,
       "lines": 10903,
-      "content_sha256": "832f2c322749a11ce31de11c2c05eb9cc4c355f7cc75ade8a0235e8ef98e9ee6"
+      "content_sha256": "f4b5a811ef188958dd6de1431b1b0dc8d41420baebe68e7055873097cf191cac"
     },
     {
       "file": "depth_A_only.bedGraph",
       "kind": "numeric",
-      "bytes": 71598,
+      "bytes": 71600,
       "lines": 3579,
-      "content_sha256": "bc32f40a1093464c826b0bd4f7f590372dd9bc57e35710a727505b64b5c55e38"
+      "content_sha256": "4fe26f4c7b4ee79ffffcb9b7e64b79b2cb58a3524eb1a519e5acb33232913ca4"
     },
     {
       "file": "depth_B_only.bedGraph",
       "kind": "numeric",
-      "bytes": 109,
+      "bytes": 111,
       "lines": 2,
-      "content_sha256": "9543dfe498d2a702f1c010734ad705467f9c75136d8d28028025a38870791acf"
+      "content_sha256": "f958cb18010f2dec29a5336d57e43adf2bee710aadffee33e28a7606ec80382c"
     },
     {
       "file": "depth_counting.bedGraph",
       "kind": "numeric",
-      "bytes": 140635,
+      "bytes": 140637,
       "lines": 7328,
-      "content_sha256": "356b45c1677789130c1ac015216b106297c68a9ee0ef14bb1896a7c0282d22c3"
+      "content_sha256": "64d6e711a83ed2aeebb8dbb987e30c2a7b70391cb925f21b56fc19be4bfef758"
     }
   ],
   "summary": {
@@ -224,6 +271,50 @@
     "A_sum": 3539978,
     "B_only_bases": 0,
     "B_sum": 3034561,
+    "by_row": {
+      "A_mean": 29.5,
+      "A_only_bases": 351747,
+      "A_sum": 3539978,
+      "B_mean": 25.288,
+      "B_only_bases": 0,
+      "B_sum": 3034561,
+      "counting_bases": 153670,
+      "counting_deletion_bases": 0,
+      "counting_overlap_bases": 153670,
+      "counting_quality_bases": 0,
+      "counting_transfer_bases": 0,
+      "delta_sum": 505417,
+      "gained_10": 0,
+      "gained_20": 0,
+      "intervals": 1,
+      "length": 120000,
+      "lost_10": 11585,
+      "lost_20": 12988,
+      "minus": 0,
+      "plus": 505417
+    },
+    "by_union": {
+      "A_mean": 29.5,
+      "A_only_bases": 351747,
+      "A_sum": 3539978,
+      "B_mean": 25.288,
+      "B_only_bases": 0,
+      "B_sum": 3034561,
+      "counting_bases": 153670,
+      "counting_deletion_bases": 0,
+      "counting_overlap_bases": 153670,
+      "counting_quality_bases": 0,
+      "counting_transfer_bases": 0,
+      "delta_sum": 505417,
+      "gained_10": 0,
+      "gained_20": 0,
+      "length": 120000,
+      "lost_10": 11585,
+      "lost_20": 12988,
+      "minus": 0,
+      "plus": 505417,
+      "regions": 1
+    },
     "counting_bases": 153670,
     "counting_deletion_bases": 0,
     "counting_overlap_bases": 153670,

@@ -65,7 +65,7 @@ func (bf *BamFile) ParseRegion(s string) (Region, error) {
 	}
 	tid, ok := bf.RefID(name)
 	if !ok {
-		return Region{}, fmt.Errorf("BAM 中没有参考序列 %q", name)
+		return Region{}, fmt.Errorf("输入文件中没有参考序列 %q", name)
 	}
 	L := bf.Refs[tid].Len
 	r := Region{Tid: tid, Start: 0, End: L}
@@ -111,7 +111,7 @@ func ReadBed(bf *BamFile, path string) ([]Region, error) {
 		if line == "" || line[0] == '#' || strings.HasPrefix(line, "track") || strings.HasPrefix(line, "browser") {
 			continue
 		}
-		c := strings.Fields(line)
+		c := bedFields(line)
 		if len(c) < 3 {
 			return nil, fmt.Errorf("BED 第 %d 行列数不足", ln)
 		}
@@ -136,12 +136,38 @@ func ReadBed(bf *BamFile, path string) ([]Region, error) {
 		out = append(out, r)
 	}
 	if skipped > 0 {
-		fmt.Fprintf(os.Stderr, "提示: BED 中 %d 行的染色体不在 BAM 头中，已跳过\n", skipped)
+		fmt.Fprintf(os.Stderr, "提示: BED 中 %d 行的染色体不在输入文件的头部，已跳过\n", skipped)
 	}
 	return out, sc.Err()
 }
 
+// bedFields splits a BED line: at tabs when it has them, so that a name may
+// contain spaces and an empty name stays empty, else at white space.
+func bedFields(line string) []string {
+	if c := strings.Split(line, "\t"); len(c) >= 3 {
+		if _, err := strconv.ParseInt(strings.TrimSpace(c[1]), 10, 64); err == nil && !strings.ContainsAny(strings.TrimSpace(c[2]), " ") {
+			for i := range c {
+				c[i] = strings.TrimSpace(c[i])
+			}
+			return c
+		}
+	}
+	return strings.Fields(line)
+}
+
 func mergeRegions(rs []Region) []Region { return mergeRegionsGap(rs, 0) }
+
+// regionGap is the distance up to which it pays to read the gap between two
+// regions of these files. An index leads to the first alignment overlapping a
+// stretch of 16 kb, so everything one alignment length and up to 16 kb before
+// a region is read anyway.
+func regionGap(files ...*BamFile) int64 {
+	span := 0
+	for _, f := range files {
+		span = max(span, f.SpanP99)
+	}
+	return 16<<10 + min(2*int64(span), 1<<20)
+}
 
 // mergeRegionsGap merges sorted regions that overlap or are closer than gap.
 func mergeRegionsGap(rs []Region, gap int64) []Region {
@@ -199,6 +225,7 @@ type xtask struct {
 	share  [][]cacheRange
 	near   []int64
 	cbytes int64
+	proofs []*proof
 }
 
 type winRec struct {
@@ -276,7 +303,7 @@ func Export(ctx context.Context, o *ExportOpts) error {
 		if len(o.Bed) > 0 && o.Bin == 0 && o.Site == 0 && !o.ChrStat {
 			// decode only around the BED regions; nearby regions (e.g. the
 			// exons of one gene) share a task so their BGZF blocks are read once
-			regions = mergeRegionsGap(o.Bed, 64<<10)
+			regions = mergeRegionsGap(o.Bed, regionGap(o.Files...))
 		} else {
 			for t, r := range f0.Refs {
 				if r.Len > 0 {
@@ -299,17 +326,36 @@ func Export(ctx context.Context, o *ExportOpts) error {
 			}
 		}
 	}
+	// the exact targets, for counting reads: tasks may cover the gaps between
+	// nearby BED regions, and regions given with -R may overlap
+	var exact map[int][]Region
+	prior := make([][]Region, len(regions))
+	if want := o.Regions; len(want) > 0 || len(o.Regions) == 0 && len(o.Bed) > 0 && o.Bin == 0 && o.Site == 0 && !o.ChrStat {
+		if len(want) == 0 {
+			want = o.Bed
+		}
+		exact = map[int][]Region{}
+		for _, r := range mergeRegions(want) {
+			exact[r.Tid] = append(exact[r.Tid], r)
+		}
+		byTid := map[int][]int{}
+		for i, r := range regions {
+			for _, k := range byTid[r.Tid] {
+				if p := regions[k]; p.Start < r.End && p.End > r.Start {
+					prior[i] = append(prior[i], p)
+				}
+			}
+			if len(o.Regions) > 0 {
+				byTid[r.Tid] = append(byTid[r.Tid], i)
+			}
+		}
+	}
 	// tasks
 	var total int64
 	for _, r := range regions {
 		total += r.End - r.Start
 	}
-	minT := int64(64 << 10)
-	for _, f := range o.Files {
-		if sp := int64(f.SpanP99) * 16; sp > minT {
-			minT = min(sp, 4<<20)
-		}
-	}
+	lens := limitsFor(o.Files...)
 	bin := o.Bin
 	if bin <= 0 {
 		bin = 1
@@ -322,9 +368,9 @@ func Export(ctx context.Context, o *ExportOpts) error {
 	if sliding && o.Bin/step > maxStepRatio {
 		return fmt.Errorf("步长太小：窗口 %d bp、步长 %d bp，每个碱基会属于 %d 个窗口（最多 %d）", o.Bin, step, o.Bin/step, maxStepRatio)
 	}
-	T := taskSize(total, bin, o.Threads, minT)
+	T := taskSize(total, bin, o.Threads, lens)
 	if sliding { // windows need not align with tasks; bound the windows per task
-		T = taskSize(total, 1, o.Threads, minT)
+		T = taskSize(total, 1, o.Threads, lens)
 		T = min(T, max(step<<18-o.Bin, step, 1<<16))
 	}
 	// Per-base text of one file goes out as BGZF blocks made by the workers,
@@ -344,13 +390,17 @@ func Export(ctx context.Context, o *ExportOpts) error {
 	if o.Bin > 0 && o.Bin < 16 && !sliding { // bounds the windows in memory
 		T = min(T, 256<<10/o.Bin*o.Bin)
 	}
+	unit := int64(1) // tasks end at multiples of it
+	if !sliding && bin <= maxAlignedBin {
+		unit = bin
+	}
 	if a := o.Align; a > 1 {
 		u := a
 		if !sliding && o.Bin > 1 && o.Bin <= maxAlignedBin {
 			u = lcm(o.Bin, a)
 		}
 		if u <= maxAlignedBin {
-			T = (T + u - 1) / u * u
+			T, unit = (T+u-1)/u*u, u
 		} else {
 			for _, sg := range o.Segs {
 				if sg != nil {
@@ -360,11 +410,12 @@ func Export(ctx context.Context, o *ExportOpts) error {
 		}
 	}
 	var tasks []*xtask
+	cut := newCutter(T, unit, total, o.Threads, lens)
 	for ri, r := range regions {
 		first := len(tasks)
 		for ts := r.Start; ts < r.End; {
-			te := min((ts/T+1)*T, r.End)
-			xt := &xtask{tid: r.Tid, ts: ts, te: te, reg: ri, tids: make([]int, nf), chunks: make([][]Chunk, nf), share: make([][]cacheRange, nf), near: make([]int64, nf)}
+			te := cut.next(ts, r.End)
+			xt := &xtask{tid: r.Tid, ts: ts, te: te, reg: ri, tids: make([]int, nf), chunks: make([][]Chunk, nf), share: make([][]cacheRange, nf), near: make([]int64, nf), proofs: make([]*proof, nf)}
 			for k, f := range o.Files {
 				id := tidMap[k][r.Tid]
 				xt.tids[k] = id
@@ -380,12 +431,19 @@ func Export(ctx context.Context, o *ExportOpts) error {
 		}
 		for i := first + 1; i < len(tasks); i++ {
 			for k := range o.Files {
-				if r, ok := shareRange(tasks[i-1].chunks[k], tasks[i].chunks[k]); ok {
-					tasks[i-1].share[k] = append(tasks[i-1].share[k], r)
-					tasks[i].share[k] = append(tasks[i].share[k], r)
-				}
+				shareWith(&tasks[i-1].share[k], &tasks[i].share[k], tasks[i-1].chunks[k], tasks[i].chunks[k])
 			}
 		}
+	}
+	for k, f := range o.Files {
+		var ps []*proof
+		for _, t := range tasks {
+			if t.tids[k] >= 0 {
+				t.proofs[k] = &proof{tid: int32(t.tids[k]), ts: t.ts, te: t.te, chunks: t.chunks[k]}
+				ps = append(ps, t.proofs[k])
+			}
+		}
+		f.prove(ps)
 	}
 	if o.Prog != nil {
 		var tb int64
@@ -443,7 +501,21 @@ func Export(ctx context.Context, o *ExportOpts) error {
 		if len(w.depths) < nf {
 			w.depths = make([][]int32, nf)
 		}
+		// zero: the indexes have no alignments here, so there are no depths
+		// to look at (most of the genome in a targeted or small data set)
+		zero := o.Site != 2 && len(o.Segs) == 0 && (!sliding || step == o.Bin || gcd(o.Bin, step) >= minCell)
 		for k, f := range o.Files {
+			if len(t.chunks[k]) > 0 {
+				zero = false
+			} else if err := w.none(t.proofs[k]); err != nil {
+				out.err = fmt.Errorf("%s: %w", f.Name, err)
+				return out
+			}
+		}
+		for k, f := range o.Files {
+			if zero {
+				break
+			}
 			var d []int32
 			if nf > 1 {
 				if cap(w.depths[k]) < n+1 {
@@ -462,7 +534,7 @@ func Export(ctx context.Context, o *ExportOpts) error {
 			}
 			w.attach(f)
 			seg := &Segment{Tid: t.tids[k], Start: regions[t.reg].Start}
-			tk := &task{seg: seg, ts: t.ts, te: t.te, chunks: t.chunks[k], share: t.share[k], near: t.near[k], bulk: bulk}
+			tk := &task{seg: seg, ts: t.ts, te: t.te, chunks: t.chunks[k], share: t.share[k], near: t.near[k], bulk: bulk, exact: exact[t.tid], prior: prior[t.reg], proof: t.proofs[k]}
 			if err := w.timeFill(tk, &o.Filter); err != nil {
 				out.err = fmt.Errorf("%s: %w", f.Name, err)
 				return out
@@ -501,7 +573,9 @@ func Export(ctx context.Context, o *ExportOpts) error {
 		}
 		// windows
 		if sliding && step == o.Bin {
-			out.slide = w.inARow(t, regions[t.reg], o.Bin, seq, nf)
+			out.slide = w.inARow(t, regions[t.reg], o.Bin, seq, nf, zero)
+		} else if g := gcd(o.Bin, max(step, 1)); sliding && g >= minCell {
+			out.slide = w.slideCells(t, regions[t.reg], o.Bin, step, g, seq, nf, zero)
 		} else if sliding {
 			out.slide = w.slide(t, regions[t.reg], o.Bin, step, seq, nf, o.WinFmt == "detail" || o.WinFunc != nil)
 		} else if o.Bin > 0 {
@@ -510,9 +584,12 @@ func Export(ctx context.Context, o *ExportOpts) error {
 			for x := t.ts; x < t.te; {
 				be := min((x/B+1)*B, t.te)
 				wr := winRec{tid: t.tid, start: x, end: be}
-				if nf == 1 {
-					var st depthStat
-					if direct && w.depths[0] == nil {
+				if zero && nf > 1 {
+					wr.sums = make([]uint64, nf)
+				} else if nf == 1 {
+					st := depthStat{zeros: uint32(be - x)}
+					if zero {
+					} else if direct && w.depths[0] == nil {
 						st, run = diffStat(w.diff[x-t.ts:be-t.ts], run)
 					} else {
 						st = depStat(w.depths[0][x-t.ts : be-t.ts])
@@ -536,7 +613,7 @@ func Export(ctx context.Context, o *ExportOpts) error {
 			}
 		}
 		// sites; NA where a file lacks the chromosome (or this part of it)
-		if o.Site > 0 {
+		if o.Site > 0 && !zero {
 			name := f0.Refs[t.tid].Name
 			if zip {
 				if w.zip == nil {
@@ -556,7 +633,7 @@ func Export(ctx context.Context, o *ExportOpts) error {
 					out.sum += out.wins[i].sum
 					out.cov += uint64(out.wins[i].cov)
 				}
-			} else {
+			} else if !zero {
 				st := depStat(w.depths[0][:n])
 				out.sum, out.cov = st.sum, uint64(n)-uint64(st.zeros)
 			}
@@ -576,7 +653,7 @@ func Export(ctx context.Context, o *ExportOpts) error {
 			for ; j < len(idx) && o.Bed[idx[j]].Start < t.te; j++ {
 				r := o.Bed[idx[j]]
 				s, e := max(r.Start, t.ts), min(r.End, t.te)
-				if s >= e {
+				if s >= e || zero {
 					continue
 				}
 				st := depStat(w.depths[0][s-t.ts : e-t.ts])
@@ -658,7 +735,17 @@ func Export(ctx context.Context, o *ExportOpts) error {
 		}
 		return nil
 	}
+	last := make([]*proof, nf)
 	consume := func(r *taskOut) error {
+		for k, p := range r.t.proofs {
+			if p == nil {
+				continue
+			}
+			if err := p.settle(last[k]); err != nil {
+				return fmt.Errorf("%s: %w", o.Files[k].Name, err)
+			}
+			last[k] = p
+		}
 		if sliding {
 			if err := consumeSlide(r); err != nil {
 				return err
@@ -710,7 +797,12 @@ func Export(ctx context.Context, o *ExportOpts) error {
 		}
 		return nil
 	}
-	if err := orderedRun(ctx, tasks, o.Threads, f0, work, consume); err != nil {
+	ahead := newTasksAhead(len(tasks), func(i int, need func(*BamFile, []Chunk)) {
+		for k, f := range o.Files {
+			need(f, tasks[i].chunks[k])
+		}
+	})
+	if err := orderedRun(ctx, tasks, o.Threads, f0, ahead, work, consume); err != nil {
 		return err
 	}
 	for _, sg := range o.Segs {
@@ -839,6 +931,50 @@ func ratio(a uint64, l int64) float64 {
 	return float64(a) / float64(l)
 }
 
+// appendInts appends numbers, each with a tab before it.
+func appendInts(b []byte, v ...int64) []byte {
+	for _, x := range v {
+		b = strconv.AppendInt(append(b, '\t'), x, 10)
+	}
+	return b
+}
+
+// formatRows writes rows 0 to n-1, which row appends to a buffer; several
+// threads format them, a block each.
+func formatRows(w io.Writer, n, threads int, row func(b []byte, i int) []byte) error {
+	const block = 256
+	threads = max(min(threads, (n+block-1)/block), 1)
+	bufs := make([][]byte, threads)
+	for i := 0; i < n; i += threads * block {
+		var wg sync.WaitGroup
+		for k := range bufs {
+			format := func() {
+				b := bufs[k][:0]
+				for r := i + k*block; r < min(i+(k+1)*block, n); r++ {
+					b = row(b, r)
+				}
+				bufs[k] = b
+			}
+			if k == threads-1 {
+				format()
+				break
+			}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				format()
+			}()
+		}
+		wg.Wait()
+		for _, b := range bufs {
+			if _, err := w.Write(b); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func writeWinHeader(w io.Writer, o *ExportOpts, nf int) {
 	gc := ""
 	if o.GC != nil {
@@ -954,7 +1090,7 @@ func formatWin(b []byte, chr string, wr *winRec, o *ExportOpts, nf int) []byte {
 
 // orderedRun processes tasks in parallel and hands results to consume in
 // task order, keeping at most a few tasks in flight to bound memory.
-func orderedRun(ctx context.Context, tasks []*xtask, threads int, bf *BamFile,
+func orderedRun(ctx context.Context, tasks []*xtask, threads int, bf *BamFile, ahead *tasksAhead,
 	work func(*worker, *xtask) *taskOut, consume func(*taskOut) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -1001,6 +1137,7 @@ func orderedRun(ctx context.Context, tasks []*xtask, threads int, bf *BamFile,
 				if !ok {
 					break
 				}
+				ahead.begin(i)
 				r := work(w, tasks[i])
 				if prof.on {
 					prof.tReduce.Add(int64(time.Since(t0)) - w.fillNs)
@@ -1091,7 +1228,7 @@ func (sb *slideBuf) reset(nf int) {
 }
 
 // inARow is slide for windows that neither overlap nor leave gaps.
-func (w *worker) inARow(t *xtask, rg Region, W int64, seq []byte, nf int) []slideWin {
+func (w *worker) inARow(t *xtask, rg Region, W int64, seq []byte, nf int, zero bool) []slideWin {
 	k0, k1 := t.ts/W, (t.te-1)/W
 	out := make([]slideWin, 0, k1-k0+1)
 	fs := make([]fwin, int(k1-k0+1)*nf)
@@ -1100,6 +1237,9 @@ func (w *worker) inARow(t *xtask, rg Region, W int64, seq []byte, nf int) []slid
 		rec := slideWin{Tid: t.tid, reg: t.reg, Idx: k, Start: s, End: e, wend: min((k+1)*W, rg.End), F: fs[:nf:nf]}
 		fs = fs[nf:]
 		for f := range rec.F {
+			if zero {
+				break
+			}
 			st := depStat(w.depths[f][s-t.ts : e-t.ts])
 			rec.F[f] = fwin{Sum: st.sum, Cov: uint32(e-s) - st.zeros, Mn: st.mn, Mx: st.mx}
 		}
@@ -1108,6 +1248,113 @@ func (w *worker) inARow(t *xtask, rg Region, W int64, seq []byte, nf int) []slid
 				rec.GC += uint32(gcTable[c])
 				rec.ACGT += uint32(acgtTable[c])
 			}
+		}
+		out = append(out, rec)
+	}
+	return out
+}
+
+// minCell is the least common divisor of window and step from which it pays
+// to put the windows together from cells.
+const minCell = 16
+
+// slideCells is slide for windows and steps with a common divisor g: every
+// window is a row of cells of g bases, whose statistics are computed once and
+// many bases at a time. zero: there is no depth anywhere in the task.
+func (w *worker) slideCells(t *xtask, rg Region, W, S, g int64, seq []byte, nf int, zero bool) []slideWin {
+	ts, te := t.ts, t.te
+	k0 := int64(0)
+	if ts >= W {
+		k0 = (ts-W)/S + 1
+	}
+	k1 := (te - 1) / S
+	if k1 < k0 {
+		return nil
+	}
+	nw := int(k1 - k0 + 1)
+	out := make([]slideWin, 0, nw)
+	fs := make([]fwin, nw*nf)
+	c0 := ts / g
+	nc := int((te-1)/g-c0) + 1
+	if cap(w.cells) < nc*nf {
+		w.cells = make([]fwin, nc*nf)
+	}
+	if seq != nil && cap(w.cellGC) < nc {
+		w.cellGC = make([][2]uint32, nc)
+	}
+	cells, cgc := w.cells[:nc*nf], w.cellGC[:cap(w.cellGC)]
+	for i := 0; i < nc; i++ {
+		a, b := max((c0+int64(i))*g, ts)-ts, min((c0+int64(i)+1)*g, te)-ts
+		for f := 0; f < nf; f++ {
+			if zero {
+				cells[i*nf+f] = fwin{}
+				continue
+			}
+			st := depStat(w.depths[f][a:b])
+			cells[i*nf+f] = fwin{Sum: st.sum, Cov: uint32(b-a) - st.zeros, Mn: st.mn, Mx: st.mx}
+		}
+		if seq != nil {
+			var gc, acgt uint32
+			for _, c := range seq[a:b] {
+				gc += uint32(gcTable[c])
+				acgt += uint32(acgtTable[c])
+			}
+			cgc[i] = [2]uint32{gc, acgt}
+		}
+	}
+	sb := &w.sb
+	sb.reset(nf)
+	lo, hi := 0, 0 // cells [lo, hi) are in the running sums
+	var gc, acgt uint32
+	for k := k0; k <= k1; k++ {
+		ws := k * S
+		la, lb := max(int(ws/g-c0), 0), min(int((ws+W)/g-c0), nc)
+		if la >= hi { // no overlap with the previous window (step > window)
+			sb.reset(nf)
+			gc, acgt = 0, 0
+			lo, hi = la, la
+		}
+		for ; hi < lb; hi++ {
+			for f := 0; f < nf; f++ {
+				c := &cells[hi*nf+f]
+				sb.sums[f] += c.Sum
+				sb.covs[f] += c.Cov
+				q := sb.mnq[f]
+				for len(q) > sb.mnh[f] && cells[int(q[len(q)-1])*nf+f].Mn >= c.Mn {
+					q = q[:len(q)-1]
+				}
+				sb.mnq[f] = append(q, int32(hi))
+				q = sb.mxq[f]
+				for len(q) > sb.mxh[f] && cells[int(q[len(q)-1])*nf+f].Mx <= c.Mx {
+					q = q[:len(q)-1]
+				}
+				sb.mxq[f] = append(q, int32(hi))
+			}
+			if seq != nil {
+				gc += cgc[hi][0]
+				acgt += cgc[hi][1]
+			}
+		}
+		for ; lo < la; lo++ {
+			for f := 0; f < nf; f++ {
+				sb.sums[f] -= cells[lo*nf+f].Sum
+				sb.covs[f] -= cells[lo*nf+f].Cov
+			}
+			if seq != nil {
+				gc -= cgc[lo][0]
+				acgt -= cgc[lo][1]
+			}
+		}
+		rec := slideWin{Tid: t.tid, reg: t.reg, Idx: k, Start: max(ws, ts), End: min(ws+W, te), wend: min(ws+W, rg.End),
+			F: fs[len(out)*nf : (len(out)+1)*nf : (len(out)+1)*nf], GC: gc, ACGT: acgt}
+		for f := 0; f < nf; f++ {
+			for sb.mnq[f][sb.mnh[f]] < int32(la) {
+				sb.mnh[f]++
+			}
+			for sb.mxq[f][sb.mxh[f]] < int32(la) {
+				sb.mxh[f]++
+			}
+			rec.F[f] = fwin{Sum: sb.sums[f], Cov: sb.covs[f], Mn: cells[int(sb.mnq[f][sb.mnh[f]])*nf+f].Mn, Mx: cells[int(sb.mxq[f][sb.mxh[f]])*nf+f].Mx}
 		}
 		out = append(out, rec)
 	}

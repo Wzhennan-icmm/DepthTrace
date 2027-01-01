@@ -41,6 +41,7 @@ func testCompareSets(t *testing.T) {
 				if r.Intn(2) == 0 {
 					f.MinBaseQ = r.Intn(45)
 					f.NoQualDrop = r.Intn(3) == 0
+					f.NoSeqDrop = r.Intn(3) == 0
 				}
 				return f
 			}

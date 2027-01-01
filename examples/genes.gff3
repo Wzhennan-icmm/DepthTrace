@@ -1,0 +1,15 @@
+##gff-version 3
+chrS	sim	gene	25001	40000	.	+	.	ID=g1;Name=DUPA
+chrS	sim	mRNA	25001	40000	.	+	.	ID=t1;Parent=g1
+chrS	sim	exon	25001	26000	.	+	.	Parent=t1
+chrS	sim	exon	31001	33000	.	+	.	Parent=t1
+chrS	sim	exon	38001	40000	.	+	.	Parent=t1
+chrS	sim	CDS	25501	26000	.	+	0	Parent=t1
+chrS	sim	CDS	31001	33000	.	+	0	Parent=t1
+chrS	sim	CDS	38001	39000	.	+	0	Parent=t1
+chrS	sim	gene	58001	64000	.	-	.	ID=g2;Name=DELG
+chrS	sim	mRNA	58001	64000	.	-	.	ID=t2;Parent=g2
+chrS	sim	exon	58001	59000	.	-	.	Parent=t2
+chrS	sim	exon	61001	64000	.	-	.	Parent=t2
+chrS	sim	CDS	58501	59000	.	-	0	Parent=t2
+chrS	sim	CDS	61001	63000	.	-	0	Parent=t2

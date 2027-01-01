@@ -1,0 +1,33 @@
+DepthTrace @VERSION@（macOS @MACOS@ 及以上，Intel 和 Apple 芯片通用）
+
+安装（推荐，约半分钟）
+  打开「终端」，输入 sh 和一个空格，把本文件夹里的 install.sh 拖进终端窗口，按回车。
+  脚本把应用放到「应用程序」，建立终端命令 depthtrace，并自检一遍。看到“全部通过”即可使用。
+
+  为什么要用脚本：程序没有苹果开发者证书签名和公证。用浏览器下载的文件带有“隔离”标记，macOS 会拦截或直接终止
+  这样的程序（终端里显示 killed）。脚本只对 DepthTrace.app 去掉这个标记，不改动系统设置。
+
+不用脚本
+  1. 把 DepthTrace.app 拖到「应用程序」。
+  2. 在终端执行一次：
+       xattr -dr com.apple.quarantine /Applications/DepthTrace.app
+     或者：双击应用，被拦截后打开「系统设置 → 隐私与安全性」，在页面下方点「仍要打开」。
+  3. 需要命令行时：
+       sudo ln -sf /Applications/DepthTrace.app/Contents/MacOS/depthtrace /usr/local/bin/depthtrace
+
+使用
+  · 双击应用后会自动在浏览器中打开界面；程序本身在后台运行，没有窗口和 Dock 图标。
+  · 再次双击应用：直接打开已在运行的那个页面。
+  · 退出：点页面右上角的「退出」；关闭浏览器页面 5 分钟后程序也会自动退出。
+  · 自检：终端运行 depthtrace selftest，核对本机上的计算结果。失败时请把输出发给开发者。
+
+从 deptrace 2.x 升级
+  DepthTrace 就是原来的 deptrace，命令改为 depthtrace。旧的 deptrace.app 可以删除；旧的复算清单和规则文件可直接使用。
+
+English
+  Open Terminal, type "sh ", drag install.sh from this folder into the window and press Return. It copies the
+  app to Applications, creates the command depthtrace and runs a self-test. The app is not signed with an Apple
+  Developer ID: files downloaded with a browser carry a quarantine mark and macOS stops such programs ("killed");
+  the script removes the mark from this app only. Without the script:
+    xattr -dr com.apple.quarantine /Applications/DepthTrace.app
+  Help in English: depthtrace help en

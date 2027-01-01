@@ -13,7 +13,10 @@ import struct
 import sys
 import zlib
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:  # writing files works without
+    np = None
 
 OPS = "MIDNSHP=X"
 REF_CONSUME = set("MDN=X")
@@ -638,6 +641,9 @@ class Oracle:
         pos, rend = self.arr[tid]
         idx = np.nonzero((pos < end) & (rend > start))[0]
         U, M, Q = (1 << self.REASONS.index(n) for n in ("identity_unknown", "mapq255", "base_quality_unknown"))
+        # "first": the later mate counts nothing before the end of the earlier
+        # one, whatever that counts there
+        first = p.get("no_overlap") == "first"
         pending = {}
         for i in idx:  # file order
             r = lst[i]
@@ -645,9 +651,10 @@ class Oracle:
             if m & ~(U | M | Q):
                 continue
             bl = counted_blocks(r, p.get("count_del", False), p.get("bq", 0))
-            if not bl or bl[-1][1] <= start:
+            none = not bl or bl[-1][1] <= start
+            if none and not first:
                 continue
-            if counts is not None:
+            if counts is not None and not none:
                 counts["noident"] += unknown and not m & ~U
                 counts["mapq255"] += mq255 and not m & ~M
                 counts["noqual"] += noqual and not m & ~Q
@@ -672,7 +679,7 @@ class Oracle:
                                 out[s - start] -= 1
                                 out[e - start] += 1
                 elif not r.flag & 8 and r.next_ref == r.ref and r.pos <= r.next_pos < r.rend:
-                    pending[key] = (bl, r.pos, r.next_pos, end_)
+                    pending[key] = ([(r.pos, r.rend)] if first else bl, r.pos, r.next_pos, end_)
         return np.cumsum(out[:-1])
 
     # ------------------------------------------------------------ policies
@@ -715,7 +722,7 @@ class Oracle:
             elif ident < p["minid"] - (1e-6 if from_de else 0):
                 m |= 1 << self.REASONS.index("identity")
         noqual = p.get("bq", 0) > 0 and rec_qual(r) is None
-        if noqual and p.get("noqual_drop"):
+        if noqual and (p.get("noqual_drop") or p.get("noseq_drop") and not r.lseq):
             m |= 1 << self.REASONS.index("base_quality_unknown")
         return m, unknown, mq255, noqual
 
@@ -730,6 +737,7 @@ class Oracle:
         lst = self.by_ref[tid]
         pos, rend = self.arr[tid]
         idx = np.nonzero((pos < end) & (rend > start))[0]
+        first = p.get("no_overlap") == "first"
         pending = {}
         for i in idx:
             r = lst[i]
@@ -737,7 +745,8 @@ class Oracle:
             if m_:
                 continue
             m = counted_blocks(r, p.get("count_del", False), p.get("bq", 0))
-            if not m or m[-1][1] <= start:
+            none = not m or m[-1][1] <= start
+            if none and not first:
                 continue
             ov, mate = [], None
             if p.get("no_overlap") and r.flag & 1 and not r.flag & (0x100 | 0x800):
@@ -752,8 +761,9 @@ class Oracle:
                             if max(a0, b0) < min(a1, b1):
                                 ov.append((max(a0, b0), min(a1, b1)))
                 elif not r.flag & 8 and r.next_ref == r.ref and r.pos <= r.next_pos < r.rend:
-                    pending[key] = (m, r.pos, r.next_pos, end_, i)
-            out[i] = (m, ov, mate)
+                    pending[key] = ([(r.pos, r.rend)] if first else m, r.pos, r.next_pos, end_, i)
+            if not none:
+                out[i] = (m, ov, mate)
         return out
 
 

@@ -1,0 +1,46 @@
+#result	comparison	note
+same	simulated set: depth (default) = samtools depth 	1375000 positions
+same	simulated set: depth -q 20 = samtools depth -Q 20	1375000 positions
+same	simulated set: depth -x 0 = samtools depth -g 1796	1375000 positions
+same	simulated set: depth -x 3844 = samtools depth -G 3844	1375000 positions
+same	simulated set: depth -J = samtools depth -J	1375000 positions
+same	simulated set: depth -bq 20 = samtools depth -q 20	1375000 positions
+same	simulated set: depth -bq 35 = samtools depth -q 35	1375000 positions
+same	simulated set: depth -q 30 -P = samtools depth -Q 30 -G 2304	1375000 positions
+same	simulated set: depth -incl 2 = samtools depth --require-flags 2	1375000 positions
+same	simulated set: depth -minlen 100 = samtools depth -l 100	1375000 positions
+same	simulated set: depth -minlen 100 -x 0 = samtools depth -l 100 -g 1796	1375000 positions
+same	scenario: depth (default) = samtools depth 	120000 positions
+same	scenario: depth -q 20 = samtools depth -Q 20	120000 positions
+same	scenario: depth -x 0 = samtools depth -g 1796	120000 positions
+same	scenario: depth -x 3844 = samtools depth -G 3844	120000 positions
+same	scenario: depth -J = samtools depth -J	120000 positions
+same	scenario: depth -bq 20 = samtools depth -q 20	120000 positions
+same	scenario: depth -bq 35 = samtools depth -q 35	120000 positions
+same	scenario: depth -q 30 -P = samtools depth -Q 30 -G 2304	120000 positions
+same	scenario: depth -incl 2 = samtools depth --require-flags 2	120000 positions
+same	scenario: depth -minlen 100 = samtools depth -l 100	120000 positions
+same	scenario: depth -minlen 100 -x 0 = samtools depth -l 100 -g 1796	120000 positions
+same	simulated set: depth -s, samtools depth -s: 27934 of 1375000 positions differ, max 2, depthtrace lower at 0	each equals its own definition
+same	simulated set: depth -s -J, samtools depth -s -J: 3 of 1375000 positions differ, max 1, depthtrace lower at 0	each equals its own definition
+same	simulated set: depth -s -bq 35, samtools depth -s -q 35: 259300 of 1375000 positions differ, max 5, depthtrace lower at 0	each equals its own definition
+same	simulated set: depth -s -q 20, samtools depth -s -Q 20: 11050 of 1375000 positions differ, max 2, depthtrace lower at 0	each equals its own definition
+same	simulated set: depth -J -bq 35, samtools depth -J -q 35: 144393 of 1375000 positions differ, max 14, depthtrace lower at 0	each equals its own definition
+same	simulated set: depth -s -J -bq 35, samtools depth -s -J -q 35: 365542 of 1375000 positions differ, max 14, depthtrace lower at 0	each equals its own definition
+same	simulated set: depth -bq 35 -x 0, samtools depth -q 35 -g 1796: 74065 of 1375000 positions differ, max 3, depthtrace lower at 0	each equals its own definition
+same	simulated set: depth -s, mosdepth (default): 132603 of 1375000 positions differ, max 3	mosdepth equals its own definition (proper pairs only)
+same	simulated set: depth -s -q 20, mosdepth -Q 20: 55369 of 1375000 positions differ, max 2	mosdepth equals its own definition (proper pairs only)
+same	simulated set: depth -s -x 3844, mosdepth -F 3844: 132603 of 1375000 positions differ, max 3	mosdepth equals its own definition (proper pairs only)
+same	scenario: depth -s, mosdepth (default): 0 of 120000 positions differ, max 0	
+same	scenario: depth -s -q 20, mosdepth -Q 20: 0 of 120000 positions differ, max 0	
+same	scenario: depth -s -x 3844, mosdepth -F 3844: 0 of 120000 positions differ, max 0	
+same	simulated set: chr.stat  = PanDepth	5 rows, every column
+same	simulated set: win.stat -w 1000 = PanDepth	1375 rows, every column
+same	simulated set: win.stat -w 1000 -q 20 = PanDepth	1375 rows, every column
+same	simulated set: chr.stat -x 0 = PanDepth	5 rows, every column
+same	scenario: chr.stat  = PanDepth	1 rows, every column
+same	scenario: win.stat -w 1000 = PanDepth	120 rows, every column
+same	scenario: bed.stat -b t.bed = PanDepth	3 rows, every column
+same	scenario: gene.stat -g g.gff3 = PanDepth	2 rows, every column
+same	scenario: win.stat -w 500 -q 20 = PanDepth	240 rows, every column
+same	scenario: win.stat -w 1000 -x 0 = PanDepth	120 rows, every column

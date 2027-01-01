@@ -27,6 +27,7 @@ type cmpReq struct {
 	viewReq
 	FilterB    Filter `json:"filterB"`
 	Thresholds []int  `json:"thresholds"`
+	Sens       bool   `json:"sens"`  // B was derived from A by /api/sensitivity
 	File       string `json:"file"`  // evidence: one file
 	Limit      int    `json:"limit"` // evidence preview rows
 }
@@ -59,6 +60,28 @@ type cmpSummary struct {
 	Undet      [2][3]int64 `json:"undet"` // A, B: identity unknown, MAPQ 255, no base qualities
 	Error      string      `json:"error,omitempty"`
 	NoChrom    bool        `json:"noChrom,omitempty"`
+	// sensitivity analysis: positions where B > A (there should be none) and
+	// the first of them
+	Checked   bool  `json:"checked,omitempty"`
+	Exceed    int64 `json:"exceed,omitempty"`
+	ExceedPos int64 `json:"exceedPos,omitempty"` // 1-based
+	ExceedA   int32 `json:"exceedA,omitempty"`
+	ExceedB   int32 `json:"exceedB,omitempty"`
+}
+
+// sensitivityOf checks that rule B is the one derived from rule A.
+func (req *cmpReq) sensitivityOf() *sensitivityInfo {
+	if !req.Sens {
+		return nil
+	}
+	b, info, err := sensitivityPolicy(PolicyOf(req.Filter, "A"))
+	if err != nil {
+		return nil
+	}
+	if f, err := b.Filter(); err != nil || f != req.FilterB {
+		return nil
+	}
+	return &info
 }
 
 type cmpResult struct {
@@ -191,6 +214,7 @@ func (s *server) apiCompare(w http.ResponseWriter, r *http.Request) (any, error)
 			}
 			ta, tb, td := mk("A"), mk("B"), mk("delta")
 			td.Segs[0].AOnly, td.Segs[0].BOnly, td.Segs[0].Cnt = make([]float64, n), make([]float64, n), make([]float64, n)
+			td.Segs[0].Below, td.Segs[0].Above, td.Segs[0].Low = make([]float64, n), make([]float64, n), make([]float64, n)
 			frg, ok := regionFor(f0, bf, rg)
 			if !ok {
 				for _, t := range []*trackOut{&ta, &tb, &td} {
@@ -202,10 +226,13 @@ func (s *server) apiCompare(w http.ResponseWriter, r *http.Request) (any, error)
 				continue
 			}
 			o := &CompareOpts{File: bf, Regions: []Region{frg}, Window: so.Unit, A: req.Filter, B: req.FilterB, Thresholds: req.Thresholds,
-				Threads: s.nthreads(), Tracks: "none", Prog: &j.prog}
+				Threads: s.nthreads(), Tracks: "none", Prog: &j.prog, CheckLE: req.sensitivityOf() != nil}
 			if err := Compare(ctx, o); err != nil {
 				if ctx.Err() != nil {
 					return nil, ctx.Err()
+				}
+				if e := firstWrong(map[*BamFile]error{bf: err}); e != nil {
+					return nil, e
 				}
 				for _, t := range []*trackOut{&ta, &tb, &td} {
 					t.Error = err.Error()
@@ -245,6 +272,15 @@ func (s *server) apiCompare(w http.ResponseWriter, r *http.Request) (any, error)
 				td.Segs[0].AOnly[i] = round2(float64(iv.aOnly) / L)
 				td.Segs[0].BOnly[i] = round2(float64(iv.bOnly) / L)
 				td.Segs[0].Cnt[i] = round2(float64(cnt) / L)
+				var low int64 // below the threshold under A, less those that B lifts
+				for _, h := range iv.hA {
+					if int64(h.d) >= int64(req.Thresholds[0]) {
+						break
+					}
+					low += int64(h.c)
+				}
+				td.Segs[0].Below[i], td.Segs[0].Above[i] = round3(float64(iv.lost[0])/L), round3(float64(iv.gained[0])/L)
+				td.Segs[0].Low[i] = round3(float64(low-iv.gained[0]) / L)
 				sum.Length += iv.End - iv.Start
 				sum.SumA += iv.sumA
 				sum.SumB += iv.sumB
@@ -267,6 +303,10 @@ func (s *server) apiCompare(w http.ResponseWriter, r *http.Request) (any, error)
 			sum.StatsB = statsFromCounts(hB, sum.Length, sum.SumB, covB, mxB, o.Reads[1])
 			sum.Reasons = reasonRows(o.RegionReasons[0])
 			sum.Undet = [2][3]int64{{o.Undet[0].identity, o.Undet[0].mapq255, o.Undet[0].qual}, {o.Undet[1].identity, o.Undet[1].mapq255, o.Undet[1].qual}}
+			sum.Checked = o.CheckLE
+			if e := o.Exceed; e != nil {
+				sum.Exceed, sum.ExceedPos, sum.ExceedA, sum.ExceedB = o.ExceedN, e.Pos+1, e.A, e.B
+			}
 			ms := float64(time.Since(t0).Microseconds()) / 1000
 			ta.Stats, tb.Stats = sum.StatsA, sum.StatsB
 			ta.Ms, tb.Ms, td.Ms = ms, ms, ms
@@ -334,9 +374,17 @@ func (s *server) apiEvidence(w http.ResponseWriter, r *http.Request) (any, error
 		w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
 		fmt.Fprintf(w, "# depthtrace evidence (complete, not sampled): %s %s\n# A: %s\n# B: %s\n", bf.Path, frg.Name, pa.String(), pb.String())
 		fmt.Fprint(w, evidHeader)
-		o := &CompareOpts{File: bf, Regions: []Region{frg}, A: req.Filter, B: req.FilterB, Thresholds: req.Thresholds,
-			Threads: s.nthreads(), Tracks: "none", EvidOut: w}
-		if err := Compare(ctx, o); err != nil {
+		text := &replayWriter{w: w}
+		list := func() error {
+			return Compare(ctx, &CompareOpts{File: bf, Regions: []Region{frg}, A: req.Filter, B: req.FilterB, Thresholds: req.Thresholds,
+				Threads: s.nthreads(), Tracks: "none", EvidOut: text})
+		}
+		err := list()
+		for s.mended(ctx, nil, &err) {
+			text.rewind()
+			err = list()
+		}
+		if err != nil {
 			fmt.Fprintf(w, "# 错误: %v\n", err)
 		}
 		return nil, errStreamed
@@ -345,9 +393,17 @@ func (s *server) apiEvidence(w http.ResponseWriter, r *http.Request) (any, error
 	if limit <= 0 || limit > 5000 {
 		limit = 500
 	}
-	o := &CompareOpts{File: bf, Regions: []Region{frg}, A: req.Filter, B: req.FilterB, Thresholds: req.Thresholds,
-		Threads: s.nthreads(), Tracks: "none", EvidLimit: limit}
-	if err := Compare(ctx, o); err != nil {
+	var o *CompareOpts
+	list := func() error {
+		o = &CompareOpts{File: bf, Regions: []Region{frg}, A: req.Filter, B: req.FilterB, Thresholds: req.Thresholds,
+			Threads: s.nthreads(), Tracks: "none", EvidLimit: limit}
+		return Compare(ctx, o)
+	}
+	err = list()
+	for s.mended(ctx, nil, &err) {
+		err = list()
+	}
+	if err != nil {
 		return nil, err
 	}
 	res := &evidResult{Header: strings.Split(strings.TrimSpace(strings.TrimPrefix(evidHeader, "#")), "\t"), Total: o.EvidTotal,
@@ -378,9 +434,9 @@ func (s *server) apiEvidence(w http.ResponseWriter, r *http.Request) (any, error
 // policySpec writes every field of a policy in the inline form accepted by
 // compare -A/-B, so the command line alone reproduces it.
 func policySpec(p Policy) string {
-	return fmt.Sprintf("x=%d,incl=%d,q=%d,mapq255=%s,u=%t,P=%t,minid=%g,noid=%s,minlen=%d,J=%t,s=%t,bq=%d,noqual=%s",
+	return fmt.Sprintf("x=%d,incl=%d,q=%d,mapq255=%s,u=%t,P=%t,minid=%g,noid=%s,minlen=%d,J=%t,s=%s,bq=%d,noqual=%s",
 		p.ExcludeFlags, p.RequireFlags, p.MinMapQ, p.MapQ255, p.Unique, p.Primary, p.MinIdentity, p.IdentityUnknown,
-		p.MinAlignedLength, p.CountDeletions, p.MateOverlapOnce, p.MinBaseQuality, p.BaseQualUnknown)
+		p.MinAlignedLength, p.CountDeletions, p.overlapRule(), p.MinBaseQuality, p.BaseQualUnknown)
 }
 
 // apiCmpManifest exports the selected comparison the way the command line
@@ -414,19 +470,26 @@ func (s *server) apiCmpManifest(w http.ResponseWriter, r *http.Request) (any, er
 	if j.fb, err = j.pb.Filter(); err != nil {
 		return nil, err
 	}
+	j.sensitivity = req.sensitivityOf()
 	thr := make([]string, len(req.Thresholds))
 	for i, t := range req.Thresholds {
 		thr[i] = fmt.Sprint(t)
 	}
 	abs, _ := filepath.Abs(bf.Path)
-	argv := []string{"depthtrace", "compare", "-i", abs, "-R", ri.Region, "-A", policySpec(j.pa), "-B", policySpec(j.pb),
-		"-T", strings.Join(thr, ","), "-tracks", "all", "-gz", "no", "-evidence", "-identity", "records", "-o", "review"}
+	argv := []string{toolName, "compare", "-i", abs, "-R", ri.Region, "-A", policySpec(j.pa), "-B", policySpec(j.pb)}
+	if j.sensitivity != nil {
+		argv = append(argv[:len(argv)-2], "-sensitivity")
+	}
+	argv = append(argv, "-T", strings.Join(thr, ","), "-tracks", "all", "-gz", "no", "-evidence", "-identity", "records", "-o", "review")
 	dir, err := os.MkdirTemp("", "depthtrace-export-")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
 	o, err := runCompareJob(r.Context(), j, dir, s.nthreads())
+	for s.mended(r.Context(), nil, &err) {
+		o, err = runCompareJob(r.Context(), j, dir, s.nthreads())
+	}
 	if err != nil {
 		return nil, err
 	}

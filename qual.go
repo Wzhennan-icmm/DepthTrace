@@ -32,6 +32,7 @@ func (f *Filter) normalize() {
 	f.MinIdent = min(f.MinIdent, 1)
 	f.MinLen = max(f.MinLen, 0)
 	f.MinMapQ = max(f.MinMapQ, 0)
+	f.OverlapFirst = f.OverlapFirst && f.NoOverlap
 }
 
 // needQual reports whether records must be inspected beyond flag and MAPQ.
@@ -422,6 +423,9 @@ func appendBlocks(dst []span, pos int64, cig []byte, countDel bool, qual []byte,
 }
 
 func pushSpan(dst []span, s, e int64) []span {
+	if s == e {
+		return dst
+	}
 	if k := len(dst) - 1; k >= 0 && dst[k].e == s {
 		dst[k].e = e
 		return dst

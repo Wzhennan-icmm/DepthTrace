@@ -5219,6 +5219,7691 @@ out:
 	MOVQ    BX, ret+8(FP)
 	RET
 
+// func wide1(z *laneSet) int
+TEXT ·wide1(SB), NOSPLIT, $24-16
+	MOVQ    z+0(FP), R13
+	MOVQ    $1, R14
+	SHLQ    $63, R14
+	MOVQ    (0*lane__size+lane_o)(R13), SI
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	PCALIGN $32
+turn:
+	CMPQ    SI, (0*lane__size+lane_lim)(R13)
+	JHI     full0
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+last0:
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	CMPB    CX, $-64
+	JEQ     special0
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (SI)
+	LEAQ    (SI)(BX*1), SI
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R8, R8
+	MOVBLZX CX, CX
+	MOVBLZX R8, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R8, DX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near0
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU 32(SI)(BX*1), Y1
+	VMOVDQU Y0, (SI)
+	VMOVDQU Y1, 32(SI)
+	ADDQ    CX, SI
+	JMP     turn
+
+	// lane 0: a special symbol (or a match, in litsN); CX = entry
+special0:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R8
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match0
+	TESTL   $0x8000, CX
+	JNE     sub0
+	CMPL    CX, $0x4000
+	JCS     leave0
+	JMP     long0
+sub0:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R8
+	BZHIQ   R15, R8, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (0*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx0
+	TESTB   $0x80, R11
+	JNE     match0
+	MOVB    CX, (SI)
+	ADDQ    $1, SI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done0
+subx0:
+	CMPL    CX, $0x4000
+	JCC     long0
+	SUBQ    $const_litBits, DX
+	JMP     leave0
+match0:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	JMP     dist0
+long0:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R8, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R8, R8
+	ADDQ    R15, DX
+dist0:
+	MOVBLZX R8, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found0
+	CMPL    BX, $0x7fff0000
+	JEQ     bad0
+	SHRQ    $const_distBits, R8
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R8, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad0
+found0:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SUBQ    R8, BX
+copy0:
+	// BX = - distance, CX = length
+	LEAQ    32(SI)(CX*1), R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     exact0
+	ADDQ    SI, CX
+	CMPQ    BX, $-32
+	JGT     lt320
+by320:
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU Y0, (SI)
+	ADDQ    $32, SI
+	CMPQ    SI, CX
+	JCS     by320
+	MOVQ    CX, SI
+	JMP     done0
+lt320:
+	CMPQ    BX, $-16
+	JGT     lt160
+by160:
+	VMOVDQU (SI)(BX*1), X0
+	VMOVDQU X0, (SI)
+	ADDQ    $16, SI
+	CMPQ    SI, CX
+	JCS     by160
+	MOVQ    CX, SI
+	JMP     done0
+lt160:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (SI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep0:
+	VMOVDQU X0, (SI)
+	ADDQ    BX, SI
+	CMPQ    SI, CX
+	JCS     rep0
+	MOVQ    CX, SI
+	JMP     done0
+exact0:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     bad0
+by10:
+	MOVBLZX (SI)(BX*1), R15
+	MOVB    R15, (SI)
+	ADDQ    $1, SI
+	SUBL    $1, CX
+	JNE     by10
+done0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     turn
+near0:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy0
+	JMP     dist0
+bad0:
+	MOVQ    $0+const_maxLanes, BX
+	JMP     quit0
+	// end of block or invalid code
+leave0:
+	MOVQ    $0, BX
+quit0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     out
+
+full0:
+	MOVQ    $0, BX
+out:
+	MOVQ    SI, (0*lane__size+lane_o)(R13)
+	VZEROUPPER
+	MOVQ    BX, ret+8(FP)
+	RET
+
+// func wide2(z *laneSet) int
+TEXT ·wide2(SB), NOSPLIT, $24-16
+	MOVQ    z+0(FP), R13
+	MOVQ    $1, R14
+	SHLQ    $63, R14
+	MOVQ    (0*lane__size+lane_o)(R13), SI
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    (1*lane__size+lane_o)(R13), DI
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	PCALIGN $32
+turn:
+	CMPQ    SI, (0*lane__size+lane_lim)(R13)
+	JHI     full0
+	CMPQ    DI, (1*lane__size+lane_lim)(R13)
+	JHI     full1
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+last0:
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	CMPB    CX, $-64
+	JEQ     special0
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (SI)
+	LEAQ    (SI)(BX*1), SI
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R8, R8
+	MOVBLZX CX, CX
+	MOVBLZX R8, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R8, DX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near0
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU 32(SI)(BX*1), Y1
+	VMOVDQU Y0, (SI)
+	VMOVDQU Y1, 32(SI)
+	ADDQ    CX, SI
+last1:
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	CMPB    CX, $-64
+	JEQ     special1
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (DI)
+	LEAQ    (DI)(BX*1), DI
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R9, R9
+	MOVBLZX CX, CX
+	MOVBLZX R9, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R9, DX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near1
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU 32(DI)(BX*1), Y1
+	VMOVDQU Y0, (DI)
+	VMOVDQU Y1, 32(DI)
+	ADDQ    CX, DI
+	JMP     turn
+
+	// lane 0: a special symbol (or a match, in litsN); CX = entry
+special0:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R8
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match0
+	TESTL   $0x8000, CX
+	JNE     sub0
+	CMPL    CX, $0x4000
+	JCS     leave0
+	JMP     long0
+sub0:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R8
+	BZHIQ   R15, R8, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (0*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx0
+	TESTB   $0x80, R11
+	JNE     match0
+	MOVB    CX, (SI)
+	ADDQ    $1, SI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done0
+subx0:
+	CMPL    CX, $0x4000
+	JCC     long0
+	SUBQ    $const_litBits, DX
+	JMP     leave0
+match0:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	JMP     dist0
+long0:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R8, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R8, R8
+	ADDQ    R15, DX
+dist0:
+	MOVBLZX R8, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found0
+	CMPL    BX, $0x7fff0000
+	JEQ     bad0
+	SHRQ    $const_distBits, R8
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R8, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad0
+found0:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SUBQ    R8, BX
+copy0:
+	// BX = - distance, CX = length
+	LEAQ    32(SI)(CX*1), R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     exact0
+	ADDQ    SI, CX
+	CMPQ    BX, $-32
+	JGT     lt320
+by320:
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU Y0, (SI)
+	ADDQ    $32, SI
+	CMPQ    SI, CX
+	JCS     by320
+	MOVQ    CX, SI
+	JMP     done0
+lt320:
+	CMPQ    BX, $-16
+	JGT     lt160
+by160:
+	VMOVDQU (SI)(BX*1), X0
+	VMOVDQU X0, (SI)
+	ADDQ    $16, SI
+	CMPQ    SI, CX
+	JCS     by160
+	MOVQ    CX, SI
+	JMP     done0
+lt160:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (SI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep0:
+	VMOVDQU X0, (SI)
+	ADDQ    BX, SI
+	CMPQ    SI, CX
+	JCS     rep0
+	MOVQ    CX, SI
+	JMP     done0
+exact0:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     bad0
+by10:
+	MOVBLZX (SI)(BX*1), R15
+	MOVB    R15, (SI)
+	ADDQ    $1, SI
+	SUBL    $1, CX
+	JNE     by10
+done0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last1
+near0:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy0
+	JMP     dist0
+bad0:
+	MOVQ    $0+const_maxLanes, BX
+	JMP     quit0
+	// end of block or invalid code
+leave0:
+	MOVQ    $0, BX
+quit0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R9, CX
+	ADDQ    CX, (1*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 1: a special symbol (or a match, in litsN); CX = entry
+special1:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R9
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match1
+	TESTL   $0x8000, CX
+	JNE     sub1
+	CMPL    CX, $0x4000
+	JCS     leave1
+	JMP     long1
+sub1:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R9
+	BZHIQ   R15, R9, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (1*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx1
+	TESTB   $0x80, R11
+	JNE     match1
+	MOVB    CX, (DI)
+	ADDQ    $1, DI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done1
+subx1:
+	CMPL    CX, $0x4000
+	JCC     long1
+	SUBQ    $const_litBits, DX
+	JMP     leave1
+match1:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	JMP     dist1
+long1:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R9, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R9, R9
+	ADDQ    R15, DX
+dist1:
+	MOVBLZX R9, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found1
+	CMPL    BX, $0x7fff0000
+	JEQ     bad1
+	SHRQ    $const_distBits, R9
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R9, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad1
+found1:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SUBQ    R9, BX
+copy1:
+	// BX = - distance, CX = length
+	LEAQ    32(DI)(CX*1), R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     exact1
+	ADDQ    DI, CX
+	CMPQ    BX, $-32
+	JGT     lt321
+by321:
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU Y0, (DI)
+	ADDQ    $32, DI
+	CMPQ    DI, CX
+	JCS     by321
+	MOVQ    CX, DI
+	JMP     done1
+lt321:
+	CMPQ    BX, $-16
+	JGT     lt161
+by161:
+	VMOVDQU (DI)(BX*1), X0
+	VMOVDQU X0, (DI)
+	ADDQ    $16, DI
+	CMPQ    DI, CX
+	JCS     by161
+	MOVQ    CX, DI
+	JMP     done1
+lt161:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (DI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep1:
+	VMOVDQU X0, (DI)
+	ADDQ    BX, DI
+	CMPQ    DI, CX
+	JCS     rep1
+	MOVQ    CX, DI
+	JMP     done1
+exact1:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     bad1
+by11:
+	MOVBLZX (DI)(BX*1), R15
+	MOVB    R15, (DI)
+	ADDQ    $1, DI
+	SUBL    $1, CX
+	JNE     by11
+done1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     turn
+near1:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy1
+	JMP     dist1
+bad1:
+	MOVQ    $1+const_maxLanes, BX
+	JMP     quit1
+	// end of block or invalid code
+leave1:
+	MOVQ    $1, BX
+quit1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     out
+
+full0:
+	MOVQ    $0, BX
+	JMP     out
+full1:
+	MOVQ    $1, BX
+out:
+	MOVQ    SI, (0*lane__size+lane_o)(R13)
+	MOVQ    DI, (1*lane__size+lane_o)(R13)
+	VZEROUPPER
+	MOVQ    BX, ret+8(FP)
+	RET
+
+// func wide3(z *laneSet) int
+TEXT ·wide3(SB), NOSPLIT, $24-16
+	MOVQ    z+0(FP), R13
+	MOVQ    $1, R14
+	SHLQ    $63, R14
+	MOVQ    (0*lane__size+lane_o)(R13), SI
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    (1*lane__size+lane_o)(R13), DI
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    (2*lane__size+lane_o)(R13), BP
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	PCALIGN $32
+turn:
+	CMPQ    SI, (0*lane__size+lane_lim)(R13)
+	JHI     full0
+	CMPQ    DI, (1*lane__size+lane_lim)(R13)
+	JHI     full1
+	CMPQ    BP, (2*lane__size+lane_lim)(R13)
+	JHI     full2
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+last0:
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	CMPB    CX, $-64
+	JEQ     special0
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (SI)
+	LEAQ    (SI)(BX*1), SI
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R8, R8
+	MOVBLZX CX, CX
+	MOVBLZX R8, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R8, DX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near0
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU 32(SI)(BX*1), Y1
+	VMOVDQU Y0, (SI)
+	VMOVDQU Y1, 32(SI)
+	ADDQ    CX, SI
+last1:
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	CMPB    CX, $-64
+	JEQ     special1
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (DI)
+	LEAQ    (DI)(BX*1), DI
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R9, R9
+	MOVBLZX CX, CX
+	MOVBLZX R9, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R9, DX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near1
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU 32(DI)(BX*1), Y1
+	VMOVDQU Y0, (DI)
+	VMOVDQU Y1, 32(DI)
+	ADDQ    CX, DI
+last2:
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	CMPB    CX, $-64
+	JEQ     special2
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (BP)
+	LEAQ    (BP)(BX*1), BP
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R10, R10
+	MOVBLZX CX, CX
+	MOVBLZX R10, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R10, DX
+	SHRXQ   BX, R10, R10
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near2
+	VMOVDQU (BP)(BX*1), Y0
+	VMOVDQU 32(BP)(BX*1), Y1
+	VMOVDQU Y0, (BP)
+	VMOVDQU Y1, 32(BP)
+	ADDQ    CX, BP
+	JMP     turn
+
+	// lane 0: a special symbol (or a match, in litsN); CX = entry
+special0:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R8
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match0
+	TESTL   $0x8000, CX
+	JNE     sub0
+	CMPL    CX, $0x4000
+	JCS     leave0
+	JMP     long0
+sub0:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R8
+	BZHIQ   R15, R8, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (0*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx0
+	TESTB   $0x80, R11
+	JNE     match0
+	MOVB    CX, (SI)
+	ADDQ    $1, SI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done0
+subx0:
+	CMPL    CX, $0x4000
+	JCC     long0
+	SUBQ    $const_litBits, DX
+	JMP     leave0
+match0:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	JMP     dist0
+long0:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R8, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R8, R8
+	ADDQ    R15, DX
+dist0:
+	MOVBLZX R8, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found0
+	CMPL    BX, $0x7fff0000
+	JEQ     bad0
+	SHRQ    $const_distBits, R8
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R8, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad0
+found0:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SUBQ    R8, BX
+copy0:
+	// BX = - distance, CX = length
+	LEAQ    32(SI)(CX*1), R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     exact0
+	ADDQ    SI, CX
+	CMPQ    BX, $-32
+	JGT     lt320
+by320:
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU Y0, (SI)
+	ADDQ    $32, SI
+	CMPQ    SI, CX
+	JCS     by320
+	MOVQ    CX, SI
+	JMP     done0
+lt320:
+	CMPQ    BX, $-16
+	JGT     lt160
+by160:
+	VMOVDQU (SI)(BX*1), X0
+	VMOVDQU X0, (SI)
+	ADDQ    $16, SI
+	CMPQ    SI, CX
+	JCS     by160
+	MOVQ    CX, SI
+	JMP     done0
+lt160:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (SI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep0:
+	VMOVDQU X0, (SI)
+	ADDQ    BX, SI
+	CMPQ    SI, CX
+	JCS     rep0
+	MOVQ    CX, SI
+	JMP     done0
+exact0:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     bad0
+by10:
+	MOVBLZX (SI)(BX*1), R15
+	MOVB    R15, (SI)
+	ADDQ    $1, SI
+	SUBL    $1, CX
+	JNE     by10
+done0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last1
+near0:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy0
+	JMP     dist0
+bad0:
+	MOVQ    $0+const_maxLanes, BX
+	JMP     quit0
+	// end of block or invalid code
+leave0:
+	MOVQ    $0, BX
+quit0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R9, CX
+	ADDQ    CX, (1*lane__size+lane_p)(R13)
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 1: a special symbol (or a match, in litsN); CX = entry
+special1:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R9
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match1
+	TESTL   $0x8000, CX
+	JNE     sub1
+	CMPL    CX, $0x4000
+	JCS     leave1
+	JMP     long1
+sub1:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R9
+	BZHIQ   R15, R9, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (1*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx1
+	TESTB   $0x80, R11
+	JNE     match1
+	MOVB    CX, (DI)
+	ADDQ    $1, DI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done1
+subx1:
+	CMPL    CX, $0x4000
+	JCC     long1
+	SUBQ    $const_litBits, DX
+	JMP     leave1
+match1:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	JMP     dist1
+long1:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R9, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R9, R9
+	ADDQ    R15, DX
+dist1:
+	MOVBLZX R9, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found1
+	CMPL    BX, $0x7fff0000
+	JEQ     bad1
+	SHRQ    $const_distBits, R9
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R9, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad1
+found1:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SUBQ    R9, BX
+copy1:
+	// BX = - distance, CX = length
+	LEAQ    32(DI)(CX*1), R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     exact1
+	ADDQ    DI, CX
+	CMPQ    BX, $-32
+	JGT     lt321
+by321:
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU Y0, (DI)
+	ADDQ    $32, DI
+	CMPQ    DI, CX
+	JCS     by321
+	MOVQ    CX, DI
+	JMP     done1
+lt321:
+	CMPQ    BX, $-16
+	JGT     lt161
+by161:
+	VMOVDQU (DI)(BX*1), X0
+	VMOVDQU X0, (DI)
+	ADDQ    $16, DI
+	CMPQ    DI, CX
+	JCS     by161
+	MOVQ    CX, DI
+	JMP     done1
+lt161:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (DI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep1:
+	VMOVDQU X0, (DI)
+	ADDQ    BX, DI
+	CMPQ    DI, CX
+	JCS     rep1
+	MOVQ    CX, DI
+	JMP     done1
+exact1:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     bad1
+by11:
+	MOVBLZX (DI)(BX*1), R15
+	MOVB    R15, (DI)
+	ADDQ    $1, DI
+	SUBL    $1, CX
+	JNE     by11
+done1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last2
+near1:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy1
+	JMP     dist1
+bad1:
+	MOVQ    $1+const_maxLanes, BX
+	JMP     quit1
+	// end of block or invalid code
+leave1:
+	MOVQ    $1, BX
+quit1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 2: a special symbol (or a match, in litsN); CX = entry
+special2:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R10
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match2
+	TESTL   $0x8000, CX
+	JNE     sub2
+	CMPL    CX, $0x4000
+	JCS     leave2
+	JMP     long2
+sub2:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R10
+	BZHIQ   R15, R10, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (2*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx2
+	TESTB   $0x80, R11
+	JNE     match2
+	MOVB    CX, (BP)
+	ADDQ    $1, BP
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done2
+subx2:
+	CMPL    CX, $0x4000
+	JCC     long2
+	SUBQ    $const_litBits, DX
+	JMP     leave2
+match2:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	JMP     dist2
+long2:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R10, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R10, R10
+	ADDQ    R15, DX
+dist2:
+	MOVBLZX R10, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found2
+	CMPL    BX, $0x7fff0000
+	JEQ     bad2
+	SHRQ    $const_distBits, R10
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R10, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad2
+found2:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R10, R10
+	SARQ    $8, BX
+	SHRXQ   BX, R10, R10
+	SARQ    $8, BX
+	SUBQ    R10, BX
+copy2:
+	// BX = - distance, CX = length
+	LEAQ    32(BP)(CX*1), R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     exact2
+	ADDQ    BP, CX
+	CMPQ    BX, $-32
+	JGT     lt322
+by322:
+	VMOVDQU (BP)(BX*1), Y0
+	VMOVDQU Y0, (BP)
+	ADDQ    $32, BP
+	CMPQ    BP, CX
+	JCS     by322
+	MOVQ    CX, BP
+	JMP     done2
+lt322:
+	CMPQ    BX, $-16
+	JGT     lt162
+by162:
+	VMOVDQU (BP)(BX*1), X0
+	VMOVDQU X0, (BP)
+	ADDQ    $16, BP
+	CMPQ    BP, CX
+	JCS     by162
+	MOVQ    CX, BP
+	JMP     done2
+lt162:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (BP)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep2:
+	VMOVDQU X0, (BP)
+	ADDQ    BX, BP
+	CMPQ    BP, CX
+	JCS     rep2
+	MOVQ    CX, BP
+	JMP     done2
+exact2:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     bad2
+by12:
+	MOVBLZX (BP)(BX*1), R15
+	MOVB    R15, (BP)
+	ADDQ    $1, BP
+	SUBL    $1, CX
+	JNE     by12
+done2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     turn
+near2:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy2
+	JMP     dist2
+bad2:
+	MOVQ    $2+const_maxLanes, BX
+	JMP     quit2
+	// end of block or invalid code
+leave2:
+	MOVQ    $2, BX
+quit2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     out
+
+full0:
+	MOVQ    $0, BX
+	JMP     out
+full1:
+	MOVQ    $1, BX
+	JMP     out
+full2:
+	MOVQ    $2, BX
+out:
+	MOVQ    SI, (0*lane__size+lane_o)(R13)
+	MOVQ    DI, (1*lane__size+lane_o)(R13)
+	MOVQ    BP, (2*lane__size+lane_o)(R13)
+	VZEROUPPER
+	MOVQ    BX, ret+8(FP)
+	RET
+
+// func wide4(z *laneSet) int
+TEXT ·wide4(SB), NOSPLIT, $24-16
+	MOVQ    z+0(FP), R13
+	MOVQ    $1, R14
+	SHLQ    $63, R14
+	MOVQ    (0*lane__size+lane_o)(R13), SI
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    (1*lane__size+lane_o)(R13), DI
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    (2*lane__size+lane_o)(R13), BP
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	MOVQ    (3*lane__size+lane_o)(R13), R15
+	MOVQ    (3*lane__size+lane_p)(R13), DX
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+	PCALIGN $32
+turn:
+	CMPQ    SI, (0*lane__size+lane_lim)(R13)
+	JHI     full0
+	CMPQ    DI, (1*lane__size+lane_lim)(R13)
+	JHI     full1
+	CMPQ    BP, (2*lane__size+lane_lim)(R13)
+	JHI     full2
+	CMPQ    R15, (3*lane__size+lane_lim)(R13)
+	JHI     full3
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+last0:
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	CMPB    CX, $-64
+	JEQ     special0
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (SI)
+	LEAQ    (SI)(BX*1), SI
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R8, R8
+	MOVBLZX CX, CX
+	MOVBLZX R8, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R8, DX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near0
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU 32(SI)(BX*1), Y1
+	VMOVDQU Y0, (SI)
+	VMOVDQU Y1, 32(SI)
+	ADDQ    CX, SI
+last1:
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	CMPB    CX, $-64
+	JEQ     special1
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (DI)
+	LEAQ    (DI)(BX*1), DI
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R9, R9
+	MOVBLZX CX, CX
+	MOVBLZX R9, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R9, DX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near1
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU 32(DI)(BX*1), Y1
+	VMOVDQU Y0, (DI)
+	VMOVDQU Y1, 32(DI)
+	ADDQ    CX, DI
+last2:
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	CMPB    CX, $-64
+	JEQ     special2
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (BP)
+	LEAQ    (BP)(BX*1), BP
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R10, R10
+	MOVBLZX CX, CX
+	MOVBLZX R10, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R10, DX
+	SHRXQ   BX, R10, R10
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near2
+	VMOVDQU (BP)(BX*1), Y0
+	VMOVDQU 32(BP)(BX*1), Y1
+	VMOVDQU Y0, (BP)
+	VMOVDQU Y1, 32(BP)
+	ADDQ    CX, BP
+last3:
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	CMPB    CX, $-64
+	JEQ     special3
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (R15)
+	LEAQ    (R15)(BX*1), R15
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R11, R11
+	MOVBLZX CX, CX
+	MOVBLZX R11, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (3*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R11, DX
+	SHRXQ   BX, R11, R11
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R11, DX
+	ADDQ    (3*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near3
+	VMOVDQU (R15)(BX*1), Y0
+	VMOVDQU 32(R15)(BX*1), Y1
+	VMOVDQU Y0, (R15)
+	VMOVDQU Y1, 32(R15)
+	ADDQ    CX, R15
+	JMP     turn
+
+	// lane 0: a special symbol (or a match, in litsN); CX = entry
+special0:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R8
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match0
+	TESTL   $0x8000, CX
+	JNE     sub0
+	CMPL    CX, $0x4000
+	JCS     leave0
+	JMP     long0
+sub0:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R8
+	BZHIQ   R15, R8, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (0*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx0
+	TESTB   $0x80, R11
+	JNE     match0
+	MOVB    CX, (SI)
+	ADDQ    $1, SI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done0
+subx0:
+	CMPL    CX, $0x4000
+	JCC     long0
+	SUBQ    $const_litBits, DX
+	JMP     leave0
+match0:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	JMP     dist0
+long0:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R8, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R8, R8
+	ADDQ    R15, DX
+dist0:
+	MOVBLZX R8, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found0
+	CMPL    BX, $0x7fff0000
+	JEQ     bad0
+	SHRQ    $const_distBits, R8
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R8, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad0
+found0:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SUBQ    R8, BX
+copy0:
+	// BX = - distance, CX = length
+	LEAQ    32(SI)(CX*1), R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     exact0
+	ADDQ    SI, CX
+	CMPQ    BX, $-32
+	JGT     lt320
+by320:
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU Y0, (SI)
+	ADDQ    $32, SI
+	CMPQ    SI, CX
+	JCS     by320
+	MOVQ    CX, SI
+	JMP     done0
+lt320:
+	CMPQ    BX, $-16
+	JGT     lt160
+by160:
+	VMOVDQU (SI)(BX*1), X0
+	VMOVDQU X0, (SI)
+	ADDQ    $16, SI
+	CMPQ    SI, CX
+	JCS     by160
+	MOVQ    CX, SI
+	JMP     done0
+lt160:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (SI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep0:
+	VMOVDQU X0, (SI)
+	ADDQ    BX, SI
+	CMPQ    SI, CX
+	JCS     rep0
+	MOVQ    CX, SI
+	JMP     done0
+exact0:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     bad0
+by10:
+	MOVBLZX (SI)(BX*1), R15
+	MOVB    R15, (SI)
+	ADDQ    $1, SI
+	SUBL    $1, CX
+	JNE     by10
+done0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last1
+near0:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy0
+	JMP     dist0
+bad0:
+	MOVQ    $0+const_maxLanes, BX
+	JMP     quit0
+	// end of block or invalid code
+leave0:
+	MOVQ    $0, BX
+quit0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R9, CX
+	ADDQ    CX, (1*lane__size+lane_p)(R13)
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 1: a special symbol (or a match, in litsN); CX = entry
+special1:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R9
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match1
+	TESTL   $0x8000, CX
+	JNE     sub1
+	CMPL    CX, $0x4000
+	JCS     leave1
+	JMP     long1
+sub1:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R9
+	BZHIQ   R15, R9, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (1*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx1
+	TESTB   $0x80, R11
+	JNE     match1
+	MOVB    CX, (DI)
+	ADDQ    $1, DI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done1
+subx1:
+	CMPL    CX, $0x4000
+	JCC     long1
+	SUBQ    $const_litBits, DX
+	JMP     leave1
+match1:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	JMP     dist1
+long1:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R9, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R9, R9
+	ADDQ    R15, DX
+dist1:
+	MOVBLZX R9, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found1
+	CMPL    BX, $0x7fff0000
+	JEQ     bad1
+	SHRQ    $const_distBits, R9
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R9, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad1
+found1:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SUBQ    R9, BX
+copy1:
+	// BX = - distance, CX = length
+	LEAQ    32(DI)(CX*1), R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     exact1
+	ADDQ    DI, CX
+	CMPQ    BX, $-32
+	JGT     lt321
+by321:
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU Y0, (DI)
+	ADDQ    $32, DI
+	CMPQ    DI, CX
+	JCS     by321
+	MOVQ    CX, DI
+	JMP     done1
+lt321:
+	CMPQ    BX, $-16
+	JGT     lt161
+by161:
+	VMOVDQU (DI)(BX*1), X0
+	VMOVDQU X0, (DI)
+	ADDQ    $16, DI
+	CMPQ    DI, CX
+	JCS     by161
+	MOVQ    CX, DI
+	JMP     done1
+lt161:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (DI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep1:
+	VMOVDQU X0, (DI)
+	ADDQ    BX, DI
+	CMPQ    DI, CX
+	JCS     rep1
+	MOVQ    CX, DI
+	JMP     done1
+exact1:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     bad1
+by11:
+	MOVBLZX (DI)(BX*1), R15
+	MOVB    R15, (DI)
+	ADDQ    $1, DI
+	SUBL    $1, CX
+	JNE     by11
+done1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last2
+near1:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy1
+	JMP     dist1
+bad1:
+	MOVQ    $1+const_maxLanes, BX
+	JMP     quit1
+	// end of block or invalid code
+leave1:
+	MOVQ    $1, BX
+quit1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 2: a special symbol (or a match, in litsN); CX = entry
+special2:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R10
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match2
+	TESTL   $0x8000, CX
+	JNE     sub2
+	CMPL    CX, $0x4000
+	JCS     leave2
+	JMP     long2
+sub2:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R10
+	BZHIQ   R15, R10, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (2*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx2
+	TESTB   $0x80, R11
+	JNE     match2
+	MOVB    CX, (BP)
+	ADDQ    $1, BP
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done2
+subx2:
+	CMPL    CX, $0x4000
+	JCC     long2
+	SUBQ    $const_litBits, DX
+	JMP     leave2
+match2:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	JMP     dist2
+long2:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R10, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R10, R10
+	ADDQ    R15, DX
+dist2:
+	MOVBLZX R10, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found2
+	CMPL    BX, $0x7fff0000
+	JEQ     bad2
+	SHRQ    $const_distBits, R10
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R10, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad2
+found2:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R10, R10
+	SARQ    $8, BX
+	SHRXQ   BX, R10, R10
+	SARQ    $8, BX
+	SUBQ    R10, BX
+copy2:
+	// BX = - distance, CX = length
+	LEAQ    32(BP)(CX*1), R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     exact2
+	ADDQ    BP, CX
+	CMPQ    BX, $-32
+	JGT     lt322
+by322:
+	VMOVDQU (BP)(BX*1), Y0
+	VMOVDQU Y0, (BP)
+	ADDQ    $32, BP
+	CMPQ    BP, CX
+	JCS     by322
+	MOVQ    CX, BP
+	JMP     done2
+lt322:
+	CMPQ    BX, $-16
+	JGT     lt162
+by162:
+	VMOVDQU (BP)(BX*1), X0
+	VMOVDQU X0, (BP)
+	ADDQ    $16, BP
+	CMPQ    BP, CX
+	JCS     by162
+	MOVQ    CX, BP
+	JMP     done2
+lt162:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (BP)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep2:
+	VMOVDQU X0, (BP)
+	ADDQ    BX, BP
+	CMPQ    BP, CX
+	JCS     rep2
+	MOVQ    CX, BP
+	JMP     done2
+exact2:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     bad2
+by12:
+	MOVBLZX (BP)(BX*1), R15
+	MOVB    R15, (BP)
+	ADDQ    $1, BP
+	SUBL    $1, CX
+	JNE     by12
+done2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last3
+near2:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy2
+	JMP     dist2
+bad2:
+	MOVQ    $2+const_maxLanes, BX
+	JMP     quit2
+	// end of block or invalid code
+leave2:
+	MOVQ    $2, BX
+quit2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 3: a special symbol (or a match, in litsN); CX = entry
+special3:
+	MOVQ    SI, x-16(SP)
+	MOVQ    R8, y-8(SP)
+	LZCNTQ  R11, DX
+	ADDQ    (3*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, SI
+	ANDL    $7, SI
+	SHRXQ   SI, (BX), R11
+	MOVL    CX, R8
+	SHRL    $16, CX
+	TESTB   $0x40, R8
+	JEQ     match3
+	TESTL   $0x8000, CX
+	JNE     sub3
+	CMPL    CX, $0x4000
+	JCS     leave3
+	JMP     long3
+sub3:
+	// second-level table
+	MOVL    CX, SI
+	SHRL    $12, SI
+	ANDL    $7, SI
+	ADDL    $1, SI
+	SHRQ    $const_litBits, R11
+	BZHIQ   SI, R11, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), R8
+	MOVWLZX (3*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R8
+	JNE     subx3
+	TESTB   $0x80, R8
+	JNE     match3
+	MOVB    CX, (R15)
+	ADDQ    $1, R15
+	ANDL    $63, R8
+	ADDQ    R8, DX
+	JMP     done3
+subx3:
+	CMPL    CX, $0x4000
+	JCC     long3
+	SUBQ    $const_litBits, DX
+	JMP     leave3
+match3:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R11, R11
+	ADDQ    BX, DX
+	JMP     dist3
+long3:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R11, R11
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), SI
+	MOVL    (SI)(CX*4), SI
+	MOVWLZX SI, CX
+	SHRL    $16, SI
+	BZHIQ   SI, R11, BX
+	ADDL    BX, CX
+	SHRXQ   SI, R11, R11
+	ADDQ    SI, DX
+dist3:
+	MOVBLZX R11, BX
+	MOVLQSX (3*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found3
+	CMPL    BX, $0x7fff0000
+	JEQ     bad3
+	SHRQ    $const_distBits, R11
+	ADDQ    $const_distBits, DX
+	MOVL    BX, SI
+	SHRL    $8, SI
+	BZHIQ   SI, R11, SI
+	SHRL    $16, BX
+	ADDL    SI, BX
+	MOVLQSX (3*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad3
+found3:
+	MOVBLZX BX, SI
+	ADDQ    SI, DX
+	BZHIQ   BX, R11, R11
+	SARQ    $8, BX
+	SHRXQ   BX, R11, R11
+	SARQ    $8, BX
+	SUBQ    R11, BX
+copy3:
+	// BX = - distance, CX = length
+	LEAQ    32(R15)(CX*1), SI
+	CMPQ    SI, (3*lane__size+lane_oend)(R13)
+	JHI     exact3
+	ADDQ    R15, CX
+	CMPQ    BX, $-32
+	JGT     lt323
+by323:
+	VMOVDQU (R15)(BX*1), Y0
+	VMOVDQU Y0, (R15)
+	ADDQ    $32, R15
+	CMPQ    R15, CX
+	JCS     by323
+	MOVQ    CX, R15
+	JMP     done3
+lt323:
+	CMPQ    BX, $-16
+	JGT     lt163
+by163:
+	VMOVDQU (R15)(BX*1), X0
+	VMOVDQU X0, (R15)
+	ADDQ    $16, R15
+	CMPQ    R15, CX
+	JCS     by163
+	MOVQ    CX, R15
+	JMP     done3
+lt163:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (R15)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), SI
+	VPSHUFB (SI)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), SI
+	MOVBLZX (SI)(BX*1), BX
+rep3:
+	VMOVDQU X0, (R15)
+	ADDQ    BX, R15
+	CMPQ    R15, CX
+	JCS     rep3
+	MOVQ    CX, R15
+	JMP     done3
+exact3:
+	// near the end of the output
+	SUBQ    $32, SI
+	CMPQ    SI, (3*lane__size+lane_oend)(R13)
+	JHI     bad3
+by13:
+	MOVBLZX (R15)(BX*1), SI
+	MOVB    SI, (R15)
+	ADDQ    $1, R15
+	SUBL    $1, CX
+	JNE     by13
+done3:
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+	MOVQ    x-16(SP), SI
+	MOVQ    y-8(SP), R8
+	JMP     turn
+near3:
+	// distance < length, or a distance that needs the second table
+	MOVQ    SI, x-16(SP)
+	MOVQ    R8, y-8(SP)
+	MOVQ    (3*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy3
+	JMP     dist3
+bad3:
+	MOVQ    $3+const_maxLanes, BX
+	JMP     quit3
+	// end of block or invalid code
+leave3:
+	MOVQ    $3, BX
+quit3:
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), SI
+	MOVQ    y-8(SP), R8
+	JMP     out
+
+full0:
+	MOVQ    $0, BX
+	JMP     out
+full1:
+	MOVQ    $1, BX
+	JMP     out
+full2:
+	MOVQ    $2, BX
+	JMP     out
+full3:
+	MOVQ    $3, BX
+out:
+	MOVQ    SI, (0*lane__size+lane_o)(R13)
+	MOVQ    DI, (1*lane__size+lane_o)(R13)
+	MOVQ    BP, (2*lane__size+lane_o)(R13)
+	MOVQ    R15, (3*lane__size+lane_o)(R13)
+	VZEROUPPER
+	MOVQ    BX, ret+8(FP)
+	RET
+
+// func wide5(z *laneSet) int
+TEXT ·wide5(SB), NOSPLIT, $24-16
+	MOVQ    z+0(FP), R13
+	MOVQ    $1, R14
+	SHLQ    $63, R14
+	MOVQ    (0*lane__size+lane_o)(R13), SI
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    (1*lane__size+lane_o)(R13), DI
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    (2*lane__size+lane_o)(R13), BP
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	MOVQ    (3*lane__size+lane_o)(R13), R15
+	MOVQ    (3*lane__size+lane_p)(R13), DX
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+	MOVQ    (4*lane__size+lane_o)(R13), AX
+	MOVQ    (4*lane__size+lane_p)(R13), DX
+	MOVL    DX, R12
+	SHRQ    $3, DX
+	ANDL    $7, R12
+	SHRXQ   R12, (DX), R12
+	ORQ     R14, R12
+	PCALIGN $32
+turn:
+	CMPQ    SI, (0*lane__size+lane_lim)(R13)
+	JHI     full0
+	CMPQ    DI, (1*lane__size+lane_lim)(R13)
+	JHI     full1
+	CMPQ    BP, (2*lane__size+lane_lim)(R13)
+	JHI     full2
+	CMPQ    R15, (3*lane__size+lane_lim)(R13)
+	JHI     full3
+	CMPQ    AX, (4*lane__size+lane_lim)(R13)
+	JHI     full4
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	MOVL    R12, BX
+	ANDL    $const_litMask, BX
+	MOVL    (4*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (4*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R12, R12
+	SHRL    $16, CX
+	MOVW    CX, (AX)
+	ADDQ    BX, AX
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	MOVL    R12, BX
+	ANDL    $const_litMask, BX
+	MOVL    (4*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (4*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R12, R12
+	SHRL    $16, CX
+	MOVW    CX, (AX)
+	ADDQ    BX, AX
+last0:
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	CMPB    CX, $-64
+	JEQ     special0
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (SI)
+	LEAQ    (SI)(BX*1), SI
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R8, R8
+	MOVBLZX CX, CX
+	MOVBLZX R8, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R8, DX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near0
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU 32(SI)(BX*1), Y1
+	VMOVDQU Y0, (SI)
+	VMOVDQU Y1, 32(SI)
+	ADDQ    CX, SI
+last1:
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	CMPB    CX, $-64
+	JEQ     special1
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (DI)
+	LEAQ    (DI)(BX*1), DI
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R9, R9
+	MOVBLZX CX, CX
+	MOVBLZX R9, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R9, DX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near1
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU 32(DI)(BX*1), Y1
+	VMOVDQU Y0, (DI)
+	VMOVDQU Y1, 32(DI)
+	ADDQ    CX, DI
+last2:
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	CMPB    CX, $-64
+	JEQ     special2
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (BP)
+	LEAQ    (BP)(BX*1), BP
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R10, R10
+	MOVBLZX CX, CX
+	MOVBLZX R10, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R10, DX
+	SHRXQ   BX, R10, R10
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near2
+	VMOVDQU (BP)(BX*1), Y0
+	VMOVDQU 32(BP)(BX*1), Y1
+	VMOVDQU Y0, (BP)
+	VMOVDQU Y1, 32(BP)
+	ADDQ    CX, BP
+last3:
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	CMPB    CX, $-64
+	JEQ     special3
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (R15)
+	LEAQ    (R15)(BX*1), R15
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R11, R11
+	MOVBLZX CX, CX
+	MOVBLZX R11, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (3*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R11, DX
+	SHRXQ   BX, R11, R11
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R11, DX
+	ADDQ    (3*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near3
+	VMOVDQU (R15)(BX*1), Y0
+	VMOVDQU 32(R15)(BX*1), Y1
+	VMOVDQU Y0, (R15)
+	VMOVDQU Y1, 32(R15)
+	ADDQ    CX, R15
+last4:
+	MOVL    R12, BX
+	ANDL    $const_litMask, BX
+	MOVL    (4*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (4*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R12, R12
+	CMPB    CX, $-64
+	JEQ     special4
+	// flags: LT = match, GT = literals
+	RORXL   $16, CX, CX
+	MOVW    CX, (AX)
+	LEAQ    (AX)(BX*1), AX
+	CMOVLGT zero<>(SB), CX
+	RORXL   $8, CX, BX
+	SHRXQ   BX, R12, R12
+	MOVBLZX CX, CX
+	MOVBLZX R12, BX
+	CMOVLGT null<>(SB), BX
+	MOVLQSX (4*lane__size+lane_dist)(R13)(BX*4), BX
+	BZHIQ   BX, R12, DX
+	SHRXQ   BX, R12, R12
+	SARQ    $8, BX
+	SHRXQ   BX, DX, DX
+	SARQ    $8, BX
+	SUBQ    DX, BX
+	LZCNTQ  R12, DX
+	ADDQ    (4*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (4*lane__size+lane_p)(R13)
+	MOVL    DX, R12
+	SHRQ    $3, DX
+	ANDL    $7, R12
+	SHRXQ   R12, (DX), R12
+	ORQ     R14, R12
+	// BX = - distance, CX = length
+	LEAQ    (BX)(CX*1), DX
+	TESTQ   DX, DX
+	JGT     near4
+	VMOVDQU (AX)(BX*1), Y0
+	VMOVDQU 32(AX)(BX*1), Y1
+	VMOVDQU Y0, (AX)
+	VMOVDQU Y1, 32(AX)
+	ADDQ    CX, AX
+	JMP     turn
+
+	// lane 0: a special symbol (or a match, in litsN); CX = entry
+special0:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R8
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match0
+	TESTL   $0x8000, CX
+	JNE     sub0
+	CMPL    CX, $0x4000
+	JCS     leave0
+	JMP     long0
+sub0:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R8
+	BZHIQ   R15, R8, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (0*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx0
+	TESTB   $0x80, R11
+	JNE     match0
+	MOVB    CX, (SI)
+	ADDQ    $1, SI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done0
+subx0:
+	CMPL    CX, $0x4000
+	JCC     long0
+	SUBQ    $const_litBits, DX
+	JMP     leave0
+match0:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	JMP     dist0
+long0:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R8, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R8, R8
+	ADDQ    R15, DX
+dist0:
+	MOVBLZX R8, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found0
+	CMPL    BX, $0x7fff0000
+	JEQ     bad0
+	SHRQ    $const_distBits, R8
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R8, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad0
+found0:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SUBQ    R8, BX
+copy0:
+	// BX = - distance, CX = length
+	LEAQ    32(SI)(CX*1), R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     exact0
+	ADDQ    SI, CX
+	CMPQ    BX, $-32
+	JGT     lt320
+by320:
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU Y0, (SI)
+	ADDQ    $32, SI
+	CMPQ    SI, CX
+	JCS     by320
+	MOVQ    CX, SI
+	JMP     done0
+lt320:
+	CMPQ    BX, $-16
+	JGT     lt160
+by160:
+	VMOVDQU (SI)(BX*1), X0
+	VMOVDQU X0, (SI)
+	ADDQ    $16, SI
+	CMPQ    SI, CX
+	JCS     by160
+	MOVQ    CX, SI
+	JMP     done0
+lt160:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (SI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep0:
+	VMOVDQU X0, (SI)
+	ADDQ    BX, SI
+	CMPQ    SI, CX
+	JCS     rep0
+	MOVQ    CX, SI
+	JMP     done0
+exact0:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     bad0
+by10:
+	MOVBLZX (SI)(BX*1), R15
+	MOVB    R15, (SI)
+	ADDQ    $1, SI
+	SUBL    $1, CX
+	JNE     by10
+done0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last1
+near0:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy0
+	JMP     dist0
+bad0:
+	MOVQ    $0+const_maxLanes, BX
+	JMP     quit0
+	// end of block or invalid code
+leave0:
+	MOVQ    $0, BX
+quit0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R9, CX
+	ADDQ    CX, (1*lane__size+lane_p)(R13)
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	LZCNTQ  R12, CX
+	ADDQ    CX, (4*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 1: a special symbol (or a match, in litsN); CX = entry
+special1:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R9
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match1
+	TESTL   $0x8000, CX
+	JNE     sub1
+	CMPL    CX, $0x4000
+	JCS     leave1
+	JMP     long1
+sub1:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R9
+	BZHIQ   R15, R9, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (1*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx1
+	TESTB   $0x80, R11
+	JNE     match1
+	MOVB    CX, (DI)
+	ADDQ    $1, DI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done1
+subx1:
+	CMPL    CX, $0x4000
+	JCC     long1
+	SUBQ    $const_litBits, DX
+	JMP     leave1
+match1:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	JMP     dist1
+long1:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R9, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R9, R9
+	ADDQ    R15, DX
+dist1:
+	MOVBLZX R9, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found1
+	CMPL    BX, $0x7fff0000
+	JEQ     bad1
+	SHRQ    $const_distBits, R9
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R9, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad1
+found1:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SUBQ    R9, BX
+copy1:
+	// BX = - distance, CX = length
+	LEAQ    32(DI)(CX*1), R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     exact1
+	ADDQ    DI, CX
+	CMPQ    BX, $-32
+	JGT     lt321
+by321:
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU Y0, (DI)
+	ADDQ    $32, DI
+	CMPQ    DI, CX
+	JCS     by321
+	MOVQ    CX, DI
+	JMP     done1
+lt321:
+	CMPQ    BX, $-16
+	JGT     lt161
+by161:
+	VMOVDQU (DI)(BX*1), X0
+	VMOVDQU X0, (DI)
+	ADDQ    $16, DI
+	CMPQ    DI, CX
+	JCS     by161
+	MOVQ    CX, DI
+	JMP     done1
+lt161:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (DI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep1:
+	VMOVDQU X0, (DI)
+	ADDQ    BX, DI
+	CMPQ    DI, CX
+	JCS     rep1
+	MOVQ    CX, DI
+	JMP     done1
+exact1:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     bad1
+by11:
+	MOVBLZX (DI)(BX*1), R15
+	MOVB    R15, (DI)
+	ADDQ    $1, DI
+	SUBL    $1, CX
+	JNE     by11
+done1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last2
+near1:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy1
+	JMP     dist1
+bad1:
+	MOVQ    $1+const_maxLanes, BX
+	JMP     quit1
+	// end of block or invalid code
+leave1:
+	MOVQ    $1, BX
+quit1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	LZCNTQ  R12, CX
+	ADDQ    CX, (4*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 2: a special symbol (or a match, in litsN); CX = entry
+special2:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R10
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match2
+	TESTL   $0x8000, CX
+	JNE     sub2
+	CMPL    CX, $0x4000
+	JCS     leave2
+	JMP     long2
+sub2:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R10
+	BZHIQ   R15, R10, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (2*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx2
+	TESTB   $0x80, R11
+	JNE     match2
+	MOVB    CX, (BP)
+	ADDQ    $1, BP
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done2
+subx2:
+	CMPL    CX, $0x4000
+	JCC     long2
+	SUBQ    $const_litBits, DX
+	JMP     leave2
+match2:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	JMP     dist2
+long2:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R10, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R10, R10
+	ADDQ    R15, DX
+dist2:
+	MOVBLZX R10, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found2
+	CMPL    BX, $0x7fff0000
+	JEQ     bad2
+	SHRQ    $const_distBits, R10
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R10, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad2
+found2:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R10, R10
+	SARQ    $8, BX
+	SHRXQ   BX, R10, R10
+	SARQ    $8, BX
+	SUBQ    R10, BX
+copy2:
+	// BX = - distance, CX = length
+	LEAQ    32(BP)(CX*1), R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     exact2
+	ADDQ    BP, CX
+	CMPQ    BX, $-32
+	JGT     lt322
+by322:
+	VMOVDQU (BP)(BX*1), Y0
+	VMOVDQU Y0, (BP)
+	ADDQ    $32, BP
+	CMPQ    BP, CX
+	JCS     by322
+	MOVQ    CX, BP
+	JMP     done2
+lt322:
+	CMPQ    BX, $-16
+	JGT     lt162
+by162:
+	VMOVDQU (BP)(BX*1), X0
+	VMOVDQU X0, (BP)
+	ADDQ    $16, BP
+	CMPQ    BP, CX
+	JCS     by162
+	MOVQ    CX, BP
+	JMP     done2
+lt162:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (BP)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep2:
+	VMOVDQU X0, (BP)
+	ADDQ    BX, BP
+	CMPQ    BP, CX
+	JCS     rep2
+	MOVQ    CX, BP
+	JMP     done2
+exact2:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     bad2
+by12:
+	MOVBLZX (BP)(BX*1), R15
+	MOVB    R15, (BP)
+	ADDQ    $1, BP
+	SUBL    $1, CX
+	JNE     by12
+done2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last3
+near2:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy2
+	JMP     dist2
+bad2:
+	MOVQ    $2+const_maxLanes, BX
+	JMP     quit2
+	// end of block or invalid code
+leave2:
+	MOVQ    $2, BX
+quit2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	LZCNTQ  R12, CX
+	ADDQ    CX, (4*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 3: a special symbol (or a match, in litsN); CX = entry
+special3:
+	MOVQ    SI, x-16(SP)
+	MOVQ    R8, y-8(SP)
+	LZCNTQ  R11, DX
+	ADDQ    (3*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, SI
+	ANDL    $7, SI
+	SHRXQ   SI, (BX), R11
+	MOVL    CX, R8
+	SHRL    $16, CX
+	TESTB   $0x40, R8
+	JEQ     match3
+	TESTL   $0x8000, CX
+	JNE     sub3
+	CMPL    CX, $0x4000
+	JCS     leave3
+	JMP     long3
+sub3:
+	// second-level table
+	MOVL    CX, SI
+	SHRL    $12, SI
+	ANDL    $7, SI
+	ADDL    $1, SI
+	SHRQ    $const_litBits, R11
+	BZHIQ   SI, R11, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), R8
+	MOVWLZX (3*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R8
+	JNE     subx3
+	TESTB   $0x80, R8
+	JNE     match3
+	MOVB    CX, (R15)
+	ADDQ    $1, R15
+	ANDL    $63, R8
+	ADDQ    R8, DX
+	JMP     done3
+subx3:
+	CMPL    CX, $0x4000
+	JCC     long3
+	SUBQ    $const_litBits, DX
+	JMP     leave3
+match3:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R11, R11
+	ADDQ    BX, DX
+	JMP     dist3
+long3:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R11, R11
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), SI
+	MOVL    (SI)(CX*4), SI
+	MOVWLZX SI, CX
+	SHRL    $16, SI
+	BZHIQ   SI, R11, BX
+	ADDL    BX, CX
+	SHRXQ   SI, R11, R11
+	ADDQ    SI, DX
+dist3:
+	MOVBLZX R11, BX
+	MOVLQSX (3*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found3
+	CMPL    BX, $0x7fff0000
+	JEQ     bad3
+	SHRQ    $const_distBits, R11
+	ADDQ    $const_distBits, DX
+	MOVL    BX, SI
+	SHRL    $8, SI
+	BZHIQ   SI, R11, SI
+	SHRL    $16, BX
+	ADDL    SI, BX
+	MOVLQSX (3*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad3
+found3:
+	MOVBLZX BX, SI
+	ADDQ    SI, DX
+	BZHIQ   BX, R11, R11
+	SARQ    $8, BX
+	SHRXQ   BX, R11, R11
+	SARQ    $8, BX
+	SUBQ    R11, BX
+copy3:
+	// BX = - distance, CX = length
+	LEAQ    32(R15)(CX*1), SI
+	CMPQ    SI, (3*lane__size+lane_oend)(R13)
+	JHI     exact3
+	ADDQ    R15, CX
+	CMPQ    BX, $-32
+	JGT     lt323
+by323:
+	VMOVDQU (R15)(BX*1), Y0
+	VMOVDQU Y0, (R15)
+	ADDQ    $32, R15
+	CMPQ    R15, CX
+	JCS     by323
+	MOVQ    CX, R15
+	JMP     done3
+lt323:
+	CMPQ    BX, $-16
+	JGT     lt163
+by163:
+	VMOVDQU (R15)(BX*1), X0
+	VMOVDQU X0, (R15)
+	ADDQ    $16, R15
+	CMPQ    R15, CX
+	JCS     by163
+	MOVQ    CX, R15
+	JMP     done3
+lt163:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (R15)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), SI
+	VPSHUFB (SI)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), SI
+	MOVBLZX (SI)(BX*1), BX
+rep3:
+	VMOVDQU X0, (R15)
+	ADDQ    BX, R15
+	CMPQ    R15, CX
+	JCS     rep3
+	MOVQ    CX, R15
+	JMP     done3
+exact3:
+	// near the end of the output
+	SUBQ    $32, SI
+	CMPQ    SI, (3*lane__size+lane_oend)(R13)
+	JHI     bad3
+by13:
+	MOVBLZX (R15)(BX*1), SI
+	MOVB    SI, (R15)
+	ADDQ    $1, R15
+	SUBL    $1, CX
+	JNE     by13
+done3:
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+	MOVQ    x-16(SP), SI
+	MOVQ    y-8(SP), R8
+	JMP     last4
+near3:
+	// distance < length, or a distance that needs the second table
+	MOVQ    SI, x-16(SP)
+	MOVQ    R8, y-8(SP)
+	MOVQ    (3*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy3
+	JMP     dist3
+bad3:
+	MOVQ    $3+const_maxLanes, BX
+	JMP     quit3
+	// end of block or invalid code
+leave3:
+	MOVQ    $3, BX
+quit3:
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), SI
+	MOVQ    y-8(SP), R8
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R12, CX
+	ADDQ    CX, (4*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 4: a special symbol (or a match, in litsN); CX = entry
+special4:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R12, DX
+	ADDQ    (4*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R12
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match4
+	TESTL   $0x8000, CX
+	JNE     sub4
+	CMPL    CX, $0x4000
+	JCS     leave4
+	JMP     long4
+sub4:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R12
+	BZHIQ   R15, R12, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (4*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (4*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx4
+	TESTB   $0x80, R11
+	JNE     match4
+	MOVB    CX, (AX)
+	ADDQ    $1, AX
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done4
+subx4:
+	CMPL    CX, $0x4000
+	JCC     long4
+	SUBQ    $const_litBits, DX
+	JMP     leave4
+match4:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R12, R12
+	ADDQ    BX, DX
+	JMP     dist4
+long4:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R12, R12
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R12, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R12, R12
+	ADDQ    R15, DX
+dist4:
+	MOVBLZX R12, BX
+	MOVLQSX (4*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found4
+	CMPL    BX, $0x7fff0000
+	JEQ     bad4
+	SHRQ    $const_distBits, R12
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R12, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (4*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad4
+found4:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R12, R12
+	SARQ    $8, BX
+	SHRXQ   BX, R12, R12
+	SARQ    $8, BX
+	SUBQ    R12, BX
+copy4:
+	// BX = - distance, CX = length
+	LEAQ    32(AX)(CX*1), R15
+	CMPQ    R15, (4*lane__size+lane_oend)(R13)
+	JHI     exact4
+	ADDQ    AX, CX
+	CMPQ    BX, $-32
+	JGT     lt324
+by324:
+	VMOVDQU (AX)(BX*1), Y0
+	VMOVDQU Y0, (AX)
+	ADDQ    $32, AX
+	CMPQ    AX, CX
+	JCS     by324
+	MOVQ    CX, AX
+	JMP     done4
+lt324:
+	CMPQ    BX, $-16
+	JGT     lt164
+by164:
+	VMOVDQU (AX)(BX*1), X0
+	VMOVDQU X0, (AX)
+	ADDQ    $16, AX
+	CMPQ    AX, CX
+	JCS     by164
+	MOVQ    CX, AX
+	JMP     done4
+lt164:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (AX)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep4:
+	VMOVDQU X0, (AX)
+	ADDQ    BX, AX
+	CMPQ    AX, CX
+	JCS     rep4
+	MOVQ    CX, AX
+	JMP     done4
+exact4:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (4*lane__size+lane_oend)(R13)
+	JHI     bad4
+by14:
+	MOVBLZX (AX)(BX*1), R15
+	MOVB    R15, (AX)
+	ADDQ    $1, AX
+	SUBL    $1, CX
+	JNE     by14
+done4:
+	MOVQ    DX, (4*lane__size+lane_p)(R13)
+	MOVL    DX, R12
+	SHRQ    $3, DX
+	ANDL    $7, R12
+	SHRXQ   R12, (DX), R12
+	ORQ     R14, R12
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     turn
+near4:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (4*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy4
+	JMP     dist4
+bad4:
+	MOVQ    $4+const_maxLanes, BX
+	JMP     quit4
+	// end of block or invalid code
+leave4:
+	MOVQ    $4, BX
+quit4:
+	MOVQ    DX, (4*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     out
+
+full0:
+	MOVQ    $0, BX
+	JMP     out
+full1:
+	MOVQ    $1, BX
+	JMP     out
+full2:
+	MOVQ    $2, BX
+	JMP     out
+full3:
+	MOVQ    $3, BX
+	JMP     out
+full4:
+	MOVQ    $4, BX
+out:
+	MOVQ    SI, (0*lane__size+lane_o)(R13)
+	MOVQ    DI, (1*lane__size+lane_o)(R13)
+	MOVQ    BP, (2*lane__size+lane_o)(R13)
+	MOVQ    R15, (3*lane__size+lane_o)(R13)
+	MOVQ    AX, (4*lane__size+lane_o)(R13)
+	VZEROUPPER
+	MOVQ    BX, ret+8(FP)
+	RET
+
+// func wlits1(z *laneSet) int
+TEXT ·wlits1(SB), NOSPLIT, $24-16
+	MOVQ    z+0(FP), R13
+	MOVQ    $1, R14
+	SHLQ    $63, R14
+	MOVQ    (0*lane__size+lane_o)(R13), SI
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	PCALIGN $32
+turn:
+	CMPQ    SI, (0*lane__size+lane_lim)(R13)
+	JHI     full0
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+last0:
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	TESTB   $0x80, CX
+	JNE     special0
+	RORXL   $16, CX, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	JMP     turn
+
+	// lane 0: a special symbol (or a match, in litsN); CX = entry
+special0:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R8
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match0
+	TESTL   $0x8000, CX
+	JNE     sub0
+	CMPL    CX, $0x4000
+	JCS     leave0
+	JMP     long0
+sub0:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R8
+	BZHIQ   R15, R8, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (0*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx0
+	TESTB   $0x80, R11
+	JNE     match0
+	MOVB    CX, (SI)
+	ADDQ    $1, SI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done0
+subx0:
+	CMPL    CX, $0x4000
+	JCC     long0
+	SUBQ    $const_litBits, DX
+	JMP     leave0
+match0:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	JMP     dist0
+long0:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R8, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R8, R8
+	ADDQ    R15, DX
+dist0:
+	MOVBLZX R8, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found0
+	CMPL    BX, $0x7fff0000
+	JEQ     bad0
+	SHRQ    $const_distBits, R8
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R8, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad0
+found0:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SUBQ    R8, BX
+copy0:
+	// BX = - distance, CX = length
+	LEAQ    32(SI)(CX*1), R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     exact0
+	ADDQ    SI, CX
+	CMPQ    BX, $-32
+	JGT     lt320
+by320:
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU Y0, (SI)
+	ADDQ    $32, SI
+	CMPQ    SI, CX
+	JCS     by320
+	MOVQ    CX, SI
+	JMP     done0
+lt320:
+	CMPQ    BX, $-16
+	JGT     lt160
+by160:
+	VMOVDQU (SI)(BX*1), X0
+	VMOVDQU X0, (SI)
+	ADDQ    $16, SI
+	CMPQ    SI, CX
+	JCS     by160
+	MOVQ    CX, SI
+	JMP     done0
+lt160:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (SI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep0:
+	VMOVDQU X0, (SI)
+	ADDQ    BX, SI
+	CMPQ    SI, CX
+	JCS     rep0
+	MOVQ    CX, SI
+	JMP     done0
+exact0:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     bad0
+by10:
+	MOVBLZX (SI)(BX*1), R15
+	MOVB    R15, (SI)
+	ADDQ    $1, SI
+	SUBL    $1, CX
+	JNE     by10
+done0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     turn
+near0:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy0
+	JMP     dist0
+bad0:
+	MOVQ    $0+const_maxLanes, BX
+	JMP     quit0
+	// end of block or invalid code
+leave0:
+	MOVQ    $0, BX
+quit0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     out
+
+full0:
+	MOVQ    $0, BX
+out:
+	MOVQ    SI, (0*lane__size+lane_o)(R13)
+	VZEROUPPER
+	MOVQ    BX, ret+8(FP)
+	RET
+
+// func wlits2(z *laneSet) int
+TEXT ·wlits2(SB), NOSPLIT, $24-16
+	MOVQ    z+0(FP), R13
+	MOVQ    $1, R14
+	SHLQ    $63, R14
+	MOVQ    (0*lane__size+lane_o)(R13), SI
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    (1*lane__size+lane_o)(R13), DI
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	PCALIGN $32
+turn:
+	CMPQ    SI, (0*lane__size+lane_lim)(R13)
+	JHI     full0
+	CMPQ    DI, (1*lane__size+lane_lim)(R13)
+	JHI     full1
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+last0:
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	TESTB   $0x80, CX
+	JNE     special0
+	RORXL   $16, CX, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+last1:
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	TESTB   $0x80, CX
+	JNE     special1
+	RORXL   $16, CX, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	JMP     turn
+
+	// lane 0: a special symbol (or a match, in litsN); CX = entry
+special0:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R8
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match0
+	TESTL   $0x8000, CX
+	JNE     sub0
+	CMPL    CX, $0x4000
+	JCS     leave0
+	JMP     long0
+sub0:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R8
+	BZHIQ   R15, R8, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (0*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx0
+	TESTB   $0x80, R11
+	JNE     match0
+	MOVB    CX, (SI)
+	ADDQ    $1, SI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done0
+subx0:
+	CMPL    CX, $0x4000
+	JCC     long0
+	SUBQ    $const_litBits, DX
+	JMP     leave0
+match0:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	JMP     dist0
+long0:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R8, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R8, R8
+	ADDQ    R15, DX
+dist0:
+	MOVBLZX R8, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found0
+	CMPL    BX, $0x7fff0000
+	JEQ     bad0
+	SHRQ    $const_distBits, R8
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R8, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad0
+found0:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SUBQ    R8, BX
+copy0:
+	// BX = - distance, CX = length
+	LEAQ    32(SI)(CX*1), R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     exact0
+	ADDQ    SI, CX
+	CMPQ    BX, $-32
+	JGT     lt320
+by320:
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU Y0, (SI)
+	ADDQ    $32, SI
+	CMPQ    SI, CX
+	JCS     by320
+	MOVQ    CX, SI
+	JMP     done0
+lt320:
+	CMPQ    BX, $-16
+	JGT     lt160
+by160:
+	VMOVDQU (SI)(BX*1), X0
+	VMOVDQU X0, (SI)
+	ADDQ    $16, SI
+	CMPQ    SI, CX
+	JCS     by160
+	MOVQ    CX, SI
+	JMP     done0
+lt160:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (SI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep0:
+	VMOVDQU X0, (SI)
+	ADDQ    BX, SI
+	CMPQ    SI, CX
+	JCS     rep0
+	MOVQ    CX, SI
+	JMP     done0
+exact0:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     bad0
+by10:
+	MOVBLZX (SI)(BX*1), R15
+	MOVB    R15, (SI)
+	ADDQ    $1, SI
+	SUBL    $1, CX
+	JNE     by10
+done0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last1
+near0:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy0
+	JMP     dist0
+bad0:
+	MOVQ    $0+const_maxLanes, BX
+	JMP     quit0
+	// end of block or invalid code
+leave0:
+	MOVQ    $0, BX
+quit0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R9, CX
+	ADDQ    CX, (1*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 1: a special symbol (or a match, in litsN); CX = entry
+special1:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R9
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match1
+	TESTL   $0x8000, CX
+	JNE     sub1
+	CMPL    CX, $0x4000
+	JCS     leave1
+	JMP     long1
+sub1:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R9
+	BZHIQ   R15, R9, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (1*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx1
+	TESTB   $0x80, R11
+	JNE     match1
+	MOVB    CX, (DI)
+	ADDQ    $1, DI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done1
+subx1:
+	CMPL    CX, $0x4000
+	JCC     long1
+	SUBQ    $const_litBits, DX
+	JMP     leave1
+match1:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	JMP     dist1
+long1:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R9, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R9, R9
+	ADDQ    R15, DX
+dist1:
+	MOVBLZX R9, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found1
+	CMPL    BX, $0x7fff0000
+	JEQ     bad1
+	SHRQ    $const_distBits, R9
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R9, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad1
+found1:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SUBQ    R9, BX
+copy1:
+	// BX = - distance, CX = length
+	LEAQ    32(DI)(CX*1), R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     exact1
+	ADDQ    DI, CX
+	CMPQ    BX, $-32
+	JGT     lt321
+by321:
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU Y0, (DI)
+	ADDQ    $32, DI
+	CMPQ    DI, CX
+	JCS     by321
+	MOVQ    CX, DI
+	JMP     done1
+lt321:
+	CMPQ    BX, $-16
+	JGT     lt161
+by161:
+	VMOVDQU (DI)(BX*1), X0
+	VMOVDQU X0, (DI)
+	ADDQ    $16, DI
+	CMPQ    DI, CX
+	JCS     by161
+	MOVQ    CX, DI
+	JMP     done1
+lt161:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (DI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep1:
+	VMOVDQU X0, (DI)
+	ADDQ    BX, DI
+	CMPQ    DI, CX
+	JCS     rep1
+	MOVQ    CX, DI
+	JMP     done1
+exact1:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     bad1
+by11:
+	MOVBLZX (DI)(BX*1), R15
+	MOVB    R15, (DI)
+	ADDQ    $1, DI
+	SUBL    $1, CX
+	JNE     by11
+done1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     turn
+near1:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy1
+	JMP     dist1
+bad1:
+	MOVQ    $1+const_maxLanes, BX
+	JMP     quit1
+	// end of block or invalid code
+leave1:
+	MOVQ    $1, BX
+quit1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     out
+
+full0:
+	MOVQ    $0, BX
+	JMP     out
+full1:
+	MOVQ    $1, BX
+out:
+	MOVQ    SI, (0*lane__size+lane_o)(R13)
+	MOVQ    DI, (1*lane__size+lane_o)(R13)
+	VZEROUPPER
+	MOVQ    BX, ret+8(FP)
+	RET
+
+// func wlits3(z *laneSet) int
+TEXT ·wlits3(SB), NOSPLIT, $24-16
+	MOVQ    z+0(FP), R13
+	MOVQ    $1, R14
+	SHLQ    $63, R14
+	MOVQ    (0*lane__size+lane_o)(R13), SI
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    (1*lane__size+lane_o)(R13), DI
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    (2*lane__size+lane_o)(R13), BP
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	PCALIGN $32
+turn:
+	CMPQ    SI, (0*lane__size+lane_lim)(R13)
+	JHI     full0
+	CMPQ    DI, (1*lane__size+lane_lim)(R13)
+	JHI     full1
+	CMPQ    BP, (2*lane__size+lane_lim)(R13)
+	JHI     full2
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+last0:
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	TESTB   $0x80, CX
+	JNE     special0
+	RORXL   $16, CX, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+last1:
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	TESTB   $0x80, CX
+	JNE     special1
+	RORXL   $16, CX, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+last2:
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	TESTB   $0x80, CX
+	JNE     special2
+	RORXL   $16, CX, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	JMP     turn
+
+	// lane 0: a special symbol (or a match, in litsN); CX = entry
+special0:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R8
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match0
+	TESTL   $0x8000, CX
+	JNE     sub0
+	CMPL    CX, $0x4000
+	JCS     leave0
+	JMP     long0
+sub0:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R8
+	BZHIQ   R15, R8, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (0*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx0
+	TESTB   $0x80, R11
+	JNE     match0
+	MOVB    CX, (SI)
+	ADDQ    $1, SI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done0
+subx0:
+	CMPL    CX, $0x4000
+	JCC     long0
+	SUBQ    $const_litBits, DX
+	JMP     leave0
+match0:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	JMP     dist0
+long0:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R8, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R8, R8
+	ADDQ    R15, DX
+dist0:
+	MOVBLZX R8, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found0
+	CMPL    BX, $0x7fff0000
+	JEQ     bad0
+	SHRQ    $const_distBits, R8
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R8, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad0
+found0:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SUBQ    R8, BX
+copy0:
+	// BX = - distance, CX = length
+	LEAQ    32(SI)(CX*1), R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     exact0
+	ADDQ    SI, CX
+	CMPQ    BX, $-32
+	JGT     lt320
+by320:
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU Y0, (SI)
+	ADDQ    $32, SI
+	CMPQ    SI, CX
+	JCS     by320
+	MOVQ    CX, SI
+	JMP     done0
+lt320:
+	CMPQ    BX, $-16
+	JGT     lt160
+by160:
+	VMOVDQU (SI)(BX*1), X0
+	VMOVDQU X0, (SI)
+	ADDQ    $16, SI
+	CMPQ    SI, CX
+	JCS     by160
+	MOVQ    CX, SI
+	JMP     done0
+lt160:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (SI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep0:
+	VMOVDQU X0, (SI)
+	ADDQ    BX, SI
+	CMPQ    SI, CX
+	JCS     rep0
+	MOVQ    CX, SI
+	JMP     done0
+exact0:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     bad0
+by10:
+	MOVBLZX (SI)(BX*1), R15
+	MOVB    R15, (SI)
+	ADDQ    $1, SI
+	SUBL    $1, CX
+	JNE     by10
+done0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last1
+near0:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy0
+	JMP     dist0
+bad0:
+	MOVQ    $0+const_maxLanes, BX
+	JMP     quit0
+	// end of block or invalid code
+leave0:
+	MOVQ    $0, BX
+quit0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R9, CX
+	ADDQ    CX, (1*lane__size+lane_p)(R13)
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 1: a special symbol (or a match, in litsN); CX = entry
+special1:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R9
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match1
+	TESTL   $0x8000, CX
+	JNE     sub1
+	CMPL    CX, $0x4000
+	JCS     leave1
+	JMP     long1
+sub1:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R9
+	BZHIQ   R15, R9, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (1*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx1
+	TESTB   $0x80, R11
+	JNE     match1
+	MOVB    CX, (DI)
+	ADDQ    $1, DI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done1
+subx1:
+	CMPL    CX, $0x4000
+	JCC     long1
+	SUBQ    $const_litBits, DX
+	JMP     leave1
+match1:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	JMP     dist1
+long1:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R9, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R9, R9
+	ADDQ    R15, DX
+dist1:
+	MOVBLZX R9, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found1
+	CMPL    BX, $0x7fff0000
+	JEQ     bad1
+	SHRQ    $const_distBits, R9
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R9, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad1
+found1:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SUBQ    R9, BX
+copy1:
+	// BX = - distance, CX = length
+	LEAQ    32(DI)(CX*1), R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     exact1
+	ADDQ    DI, CX
+	CMPQ    BX, $-32
+	JGT     lt321
+by321:
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU Y0, (DI)
+	ADDQ    $32, DI
+	CMPQ    DI, CX
+	JCS     by321
+	MOVQ    CX, DI
+	JMP     done1
+lt321:
+	CMPQ    BX, $-16
+	JGT     lt161
+by161:
+	VMOVDQU (DI)(BX*1), X0
+	VMOVDQU X0, (DI)
+	ADDQ    $16, DI
+	CMPQ    DI, CX
+	JCS     by161
+	MOVQ    CX, DI
+	JMP     done1
+lt161:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (DI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep1:
+	VMOVDQU X0, (DI)
+	ADDQ    BX, DI
+	CMPQ    DI, CX
+	JCS     rep1
+	MOVQ    CX, DI
+	JMP     done1
+exact1:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     bad1
+by11:
+	MOVBLZX (DI)(BX*1), R15
+	MOVB    R15, (DI)
+	ADDQ    $1, DI
+	SUBL    $1, CX
+	JNE     by11
+done1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last2
+near1:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy1
+	JMP     dist1
+bad1:
+	MOVQ    $1+const_maxLanes, BX
+	JMP     quit1
+	// end of block or invalid code
+leave1:
+	MOVQ    $1, BX
+quit1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 2: a special symbol (or a match, in litsN); CX = entry
+special2:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R10
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match2
+	TESTL   $0x8000, CX
+	JNE     sub2
+	CMPL    CX, $0x4000
+	JCS     leave2
+	JMP     long2
+sub2:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R10
+	BZHIQ   R15, R10, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (2*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx2
+	TESTB   $0x80, R11
+	JNE     match2
+	MOVB    CX, (BP)
+	ADDQ    $1, BP
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done2
+subx2:
+	CMPL    CX, $0x4000
+	JCC     long2
+	SUBQ    $const_litBits, DX
+	JMP     leave2
+match2:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	JMP     dist2
+long2:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R10, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R10, R10
+	ADDQ    R15, DX
+dist2:
+	MOVBLZX R10, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found2
+	CMPL    BX, $0x7fff0000
+	JEQ     bad2
+	SHRQ    $const_distBits, R10
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R10, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad2
+found2:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R10, R10
+	SARQ    $8, BX
+	SHRXQ   BX, R10, R10
+	SARQ    $8, BX
+	SUBQ    R10, BX
+copy2:
+	// BX = - distance, CX = length
+	LEAQ    32(BP)(CX*1), R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     exact2
+	ADDQ    BP, CX
+	CMPQ    BX, $-32
+	JGT     lt322
+by322:
+	VMOVDQU (BP)(BX*1), Y0
+	VMOVDQU Y0, (BP)
+	ADDQ    $32, BP
+	CMPQ    BP, CX
+	JCS     by322
+	MOVQ    CX, BP
+	JMP     done2
+lt322:
+	CMPQ    BX, $-16
+	JGT     lt162
+by162:
+	VMOVDQU (BP)(BX*1), X0
+	VMOVDQU X0, (BP)
+	ADDQ    $16, BP
+	CMPQ    BP, CX
+	JCS     by162
+	MOVQ    CX, BP
+	JMP     done2
+lt162:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (BP)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep2:
+	VMOVDQU X0, (BP)
+	ADDQ    BX, BP
+	CMPQ    BP, CX
+	JCS     rep2
+	MOVQ    CX, BP
+	JMP     done2
+exact2:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     bad2
+by12:
+	MOVBLZX (BP)(BX*1), R15
+	MOVB    R15, (BP)
+	ADDQ    $1, BP
+	SUBL    $1, CX
+	JNE     by12
+done2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     turn
+near2:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy2
+	JMP     dist2
+bad2:
+	MOVQ    $2+const_maxLanes, BX
+	JMP     quit2
+	// end of block or invalid code
+leave2:
+	MOVQ    $2, BX
+quit2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     out
+
+full0:
+	MOVQ    $0, BX
+	JMP     out
+full1:
+	MOVQ    $1, BX
+	JMP     out
+full2:
+	MOVQ    $2, BX
+out:
+	MOVQ    SI, (0*lane__size+lane_o)(R13)
+	MOVQ    DI, (1*lane__size+lane_o)(R13)
+	MOVQ    BP, (2*lane__size+lane_o)(R13)
+	VZEROUPPER
+	MOVQ    BX, ret+8(FP)
+	RET
+
+// func wlits4(z *laneSet) int
+TEXT ·wlits4(SB), NOSPLIT, $24-16
+	MOVQ    z+0(FP), R13
+	MOVQ    $1, R14
+	SHLQ    $63, R14
+	MOVQ    (0*lane__size+lane_o)(R13), SI
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    (1*lane__size+lane_o)(R13), DI
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    (2*lane__size+lane_o)(R13), BP
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	MOVQ    (3*lane__size+lane_o)(R13), R15
+	MOVQ    (3*lane__size+lane_p)(R13), DX
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+	PCALIGN $32
+turn:
+	CMPQ    SI, (0*lane__size+lane_lim)(R13)
+	JHI     full0
+	CMPQ    DI, (1*lane__size+lane_lim)(R13)
+	JHI     full1
+	CMPQ    BP, (2*lane__size+lane_lim)(R13)
+	JHI     full2
+	CMPQ    R15, (3*lane__size+lane_lim)(R13)
+	JHI     full3
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+last0:
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	TESTB   $0x80, CX
+	JNE     special0
+	RORXL   $16, CX, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+last1:
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	TESTB   $0x80, CX
+	JNE     special1
+	RORXL   $16, CX, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+last2:
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	TESTB   $0x80, CX
+	JNE     special2
+	RORXL   $16, CX, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+last3:
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	TESTB   $0x80, CX
+	JNE     special3
+	RORXL   $16, CX, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	LZCNTQ  R11, DX
+	ADDQ    (3*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+	JMP     turn
+
+	// lane 0: a special symbol (or a match, in litsN); CX = entry
+special0:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R8
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match0
+	TESTL   $0x8000, CX
+	JNE     sub0
+	CMPL    CX, $0x4000
+	JCS     leave0
+	JMP     long0
+sub0:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R8
+	BZHIQ   R15, R8, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (0*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx0
+	TESTB   $0x80, R11
+	JNE     match0
+	MOVB    CX, (SI)
+	ADDQ    $1, SI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done0
+subx0:
+	CMPL    CX, $0x4000
+	JCC     long0
+	SUBQ    $const_litBits, DX
+	JMP     leave0
+match0:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	JMP     dist0
+long0:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R8, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R8, R8
+	ADDQ    R15, DX
+dist0:
+	MOVBLZX R8, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found0
+	CMPL    BX, $0x7fff0000
+	JEQ     bad0
+	SHRQ    $const_distBits, R8
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R8, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad0
+found0:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SUBQ    R8, BX
+copy0:
+	// BX = - distance, CX = length
+	LEAQ    32(SI)(CX*1), R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     exact0
+	ADDQ    SI, CX
+	CMPQ    BX, $-32
+	JGT     lt320
+by320:
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU Y0, (SI)
+	ADDQ    $32, SI
+	CMPQ    SI, CX
+	JCS     by320
+	MOVQ    CX, SI
+	JMP     done0
+lt320:
+	CMPQ    BX, $-16
+	JGT     lt160
+by160:
+	VMOVDQU (SI)(BX*1), X0
+	VMOVDQU X0, (SI)
+	ADDQ    $16, SI
+	CMPQ    SI, CX
+	JCS     by160
+	MOVQ    CX, SI
+	JMP     done0
+lt160:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (SI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep0:
+	VMOVDQU X0, (SI)
+	ADDQ    BX, SI
+	CMPQ    SI, CX
+	JCS     rep0
+	MOVQ    CX, SI
+	JMP     done0
+exact0:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     bad0
+by10:
+	MOVBLZX (SI)(BX*1), R15
+	MOVB    R15, (SI)
+	ADDQ    $1, SI
+	SUBL    $1, CX
+	JNE     by10
+done0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last1
+near0:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy0
+	JMP     dist0
+bad0:
+	MOVQ    $0+const_maxLanes, BX
+	JMP     quit0
+	// end of block or invalid code
+leave0:
+	MOVQ    $0, BX
+quit0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R9, CX
+	ADDQ    CX, (1*lane__size+lane_p)(R13)
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 1: a special symbol (or a match, in litsN); CX = entry
+special1:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R9
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match1
+	TESTL   $0x8000, CX
+	JNE     sub1
+	CMPL    CX, $0x4000
+	JCS     leave1
+	JMP     long1
+sub1:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R9
+	BZHIQ   R15, R9, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (1*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx1
+	TESTB   $0x80, R11
+	JNE     match1
+	MOVB    CX, (DI)
+	ADDQ    $1, DI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done1
+subx1:
+	CMPL    CX, $0x4000
+	JCC     long1
+	SUBQ    $const_litBits, DX
+	JMP     leave1
+match1:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	JMP     dist1
+long1:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R9, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R9, R9
+	ADDQ    R15, DX
+dist1:
+	MOVBLZX R9, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found1
+	CMPL    BX, $0x7fff0000
+	JEQ     bad1
+	SHRQ    $const_distBits, R9
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R9, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad1
+found1:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SUBQ    R9, BX
+copy1:
+	// BX = - distance, CX = length
+	LEAQ    32(DI)(CX*1), R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     exact1
+	ADDQ    DI, CX
+	CMPQ    BX, $-32
+	JGT     lt321
+by321:
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU Y0, (DI)
+	ADDQ    $32, DI
+	CMPQ    DI, CX
+	JCS     by321
+	MOVQ    CX, DI
+	JMP     done1
+lt321:
+	CMPQ    BX, $-16
+	JGT     lt161
+by161:
+	VMOVDQU (DI)(BX*1), X0
+	VMOVDQU X0, (DI)
+	ADDQ    $16, DI
+	CMPQ    DI, CX
+	JCS     by161
+	MOVQ    CX, DI
+	JMP     done1
+lt161:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (DI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep1:
+	VMOVDQU X0, (DI)
+	ADDQ    BX, DI
+	CMPQ    DI, CX
+	JCS     rep1
+	MOVQ    CX, DI
+	JMP     done1
+exact1:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     bad1
+by11:
+	MOVBLZX (DI)(BX*1), R15
+	MOVB    R15, (DI)
+	ADDQ    $1, DI
+	SUBL    $1, CX
+	JNE     by11
+done1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last2
+near1:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy1
+	JMP     dist1
+bad1:
+	MOVQ    $1+const_maxLanes, BX
+	JMP     quit1
+	// end of block or invalid code
+leave1:
+	MOVQ    $1, BX
+quit1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 2: a special symbol (or a match, in litsN); CX = entry
+special2:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R10
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match2
+	TESTL   $0x8000, CX
+	JNE     sub2
+	CMPL    CX, $0x4000
+	JCS     leave2
+	JMP     long2
+sub2:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R10
+	BZHIQ   R15, R10, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (2*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx2
+	TESTB   $0x80, R11
+	JNE     match2
+	MOVB    CX, (BP)
+	ADDQ    $1, BP
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done2
+subx2:
+	CMPL    CX, $0x4000
+	JCC     long2
+	SUBQ    $const_litBits, DX
+	JMP     leave2
+match2:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	JMP     dist2
+long2:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R10, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R10, R10
+	ADDQ    R15, DX
+dist2:
+	MOVBLZX R10, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found2
+	CMPL    BX, $0x7fff0000
+	JEQ     bad2
+	SHRQ    $const_distBits, R10
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R10, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad2
+found2:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R10, R10
+	SARQ    $8, BX
+	SHRXQ   BX, R10, R10
+	SARQ    $8, BX
+	SUBQ    R10, BX
+copy2:
+	// BX = - distance, CX = length
+	LEAQ    32(BP)(CX*1), R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     exact2
+	ADDQ    BP, CX
+	CMPQ    BX, $-32
+	JGT     lt322
+by322:
+	VMOVDQU (BP)(BX*1), Y0
+	VMOVDQU Y0, (BP)
+	ADDQ    $32, BP
+	CMPQ    BP, CX
+	JCS     by322
+	MOVQ    CX, BP
+	JMP     done2
+lt322:
+	CMPQ    BX, $-16
+	JGT     lt162
+by162:
+	VMOVDQU (BP)(BX*1), X0
+	VMOVDQU X0, (BP)
+	ADDQ    $16, BP
+	CMPQ    BP, CX
+	JCS     by162
+	MOVQ    CX, BP
+	JMP     done2
+lt162:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (BP)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep2:
+	VMOVDQU X0, (BP)
+	ADDQ    BX, BP
+	CMPQ    BP, CX
+	JCS     rep2
+	MOVQ    CX, BP
+	JMP     done2
+exact2:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     bad2
+by12:
+	MOVBLZX (BP)(BX*1), R15
+	MOVB    R15, (BP)
+	ADDQ    $1, BP
+	SUBL    $1, CX
+	JNE     by12
+done2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last3
+near2:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy2
+	JMP     dist2
+bad2:
+	MOVQ    $2+const_maxLanes, BX
+	JMP     quit2
+	// end of block or invalid code
+leave2:
+	MOVQ    $2, BX
+quit2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 3: a special symbol (or a match, in litsN); CX = entry
+special3:
+	MOVQ    SI, x-16(SP)
+	MOVQ    R8, y-8(SP)
+	LZCNTQ  R11, DX
+	ADDQ    (3*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, SI
+	ANDL    $7, SI
+	SHRXQ   SI, (BX), R11
+	MOVL    CX, R8
+	SHRL    $16, CX
+	TESTB   $0x40, R8
+	JEQ     match3
+	TESTL   $0x8000, CX
+	JNE     sub3
+	CMPL    CX, $0x4000
+	JCS     leave3
+	JMP     long3
+sub3:
+	// second-level table
+	MOVL    CX, SI
+	SHRL    $12, SI
+	ANDL    $7, SI
+	ADDL    $1, SI
+	SHRQ    $const_litBits, R11
+	BZHIQ   SI, R11, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), R8
+	MOVWLZX (3*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R8
+	JNE     subx3
+	TESTB   $0x80, R8
+	JNE     match3
+	MOVB    CX, (R15)
+	ADDQ    $1, R15
+	ANDL    $63, R8
+	ADDQ    R8, DX
+	JMP     done3
+subx3:
+	CMPL    CX, $0x4000
+	JCC     long3
+	SUBQ    $const_litBits, DX
+	JMP     leave3
+match3:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R11, R11
+	ADDQ    BX, DX
+	JMP     dist3
+long3:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R11, R11
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), SI
+	MOVL    (SI)(CX*4), SI
+	MOVWLZX SI, CX
+	SHRL    $16, SI
+	BZHIQ   SI, R11, BX
+	ADDL    BX, CX
+	SHRXQ   SI, R11, R11
+	ADDQ    SI, DX
+dist3:
+	MOVBLZX R11, BX
+	MOVLQSX (3*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found3
+	CMPL    BX, $0x7fff0000
+	JEQ     bad3
+	SHRQ    $const_distBits, R11
+	ADDQ    $const_distBits, DX
+	MOVL    BX, SI
+	SHRL    $8, SI
+	BZHIQ   SI, R11, SI
+	SHRL    $16, BX
+	ADDL    SI, BX
+	MOVLQSX (3*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad3
+found3:
+	MOVBLZX BX, SI
+	ADDQ    SI, DX
+	BZHIQ   BX, R11, R11
+	SARQ    $8, BX
+	SHRXQ   BX, R11, R11
+	SARQ    $8, BX
+	SUBQ    R11, BX
+copy3:
+	// BX = - distance, CX = length
+	LEAQ    32(R15)(CX*1), SI
+	CMPQ    SI, (3*lane__size+lane_oend)(R13)
+	JHI     exact3
+	ADDQ    R15, CX
+	CMPQ    BX, $-32
+	JGT     lt323
+by323:
+	VMOVDQU (R15)(BX*1), Y0
+	VMOVDQU Y0, (R15)
+	ADDQ    $32, R15
+	CMPQ    R15, CX
+	JCS     by323
+	MOVQ    CX, R15
+	JMP     done3
+lt323:
+	CMPQ    BX, $-16
+	JGT     lt163
+by163:
+	VMOVDQU (R15)(BX*1), X0
+	VMOVDQU X0, (R15)
+	ADDQ    $16, R15
+	CMPQ    R15, CX
+	JCS     by163
+	MOVQ    CX, R15
+	JMP     done3
+lt163:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (R15)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), SI
+	VPSHUFB (SI)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), SI
+	MOVBLZX (SI)(BX*1), BX
+rep3:
+	VMOVDQU X0, (R15)
+	ADDQ    BX, R15
+	CMPQ    R15, CX
+	JCS     rep3
+	MOVQ    CX, R15
+	JMP     done3
+exact3:
+	// near the end of the output
+	SUBQ    $32, SI
+	CMPQ    SI, (3*lane__size+lane_oend)(R13)
+	JHI     bad3
+by13:
+	MOVBLZX (R15)(BX*1), SI
+	MOVB    SI, (R15)
+	ADDQ    $1, R15
+	SUBL    $1, CX
+	JNE     by13
+done3:
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+	MOVQ    x-16(SP), SI
+	MOVQ    y-8(SP), R8
+	JMP     turn
+near3:
+	// distance < length, or a distance that needs the second table
+	MOVQ    SI, x-16(SP)
+	MOVQ    R8, y-8(SP)
+	MOVQ    (3*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy3
+	JMP     dist3
+bad3:
+	MOVQ    $3+const_maxLanes, BX
+	JMP     quit3
+	// end of block or invalid code
+leave3:
+	MOVQ    $3, BX
+quit3:
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), SI
+	MOVQ    y-8(SP), R8
+	JMP     out
+
+full0:
+	MOVQ    $0, BX
+	JMP     out
+full1:
+	MOVQ    $1, BX
+	JMP     out
+full2:
+	MOVQ    $2, BX
+	JMP     out
+full3:
+	MOVQ    $3, BX
+out:
+	MOVQ    SI, (0*lane__size+lane_o)(R13)
+	MOVQ    DI, (1*lane__size+lane_o)(R13)
+	MOVQ    BP, (2*lane__size+lane_o)(R13)
+	MOVQ    R15, (3*lane__size+lane_o)(R13)
+	VZEROUPPER
+	MOVQ    BX, ret+8(FP)
+	RET
+
+// func wlits5(z *laneSet) int
+TEXT ·wlits5(SB), NOSPLIT, $24-16
+	MOVQ    z+0(FP), R13
+	MOVQ    $1, R14
+	SHLQ    $63, R14
+	MOVQ    (0*lane__size+lane_o)(R13), SI
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    (1*lane__size+lane_o)(R13), DI
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    (2*lane__size+lane_o)(R13), BP
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	MOVQ    (3*lane__size+lane_o)(R13), R15
+	MOVQ    (3*lane__size+lane_p)(R13), DX
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+	MOVQ    (4*lane__size+lane_o)(R13), AX
+	MOVQ    (4*lane__size+lane_p)(R13), DX
+	MOVL    DX, R12
+	SHRQ    $3, DX
+	ANDL    $7, R12
+	SHRXQ   R12, (DX), R12
+	ORQ     R14, R12
+	PCALIGN $32
+turn:
+	CMPQ    SI, (0*lane__size+lane_lim)(R13)
+	JHI     full0
+	CMPQ    DI, (1*lane__size+lane_lim)(R13)
+	JHI     full1
+	CMPQ    BP, (2*lane__size+lane_lim)(R13)
+	JHI     full2
+	CMPQ    R15, (3*lane__size+lane_lim)(R13)
+	JHI     full3
+	CMPQ    AX, (4*lane__size+lane_lim)(R13)
+	JHI     full4
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	MOVL    R12, BX
+	ANDL    $const_litMask, BX
+	MOVL    (4*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (4*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R12, R12
+	SHRL    $16, CX
+	MOVW    CX, (AX)
+	ADDQ    BX, AX
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	MOVL    R12, BX
+	ANDL    $const_litMask, BX
+	MOVL    (4*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (4*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R12, R12
+	SHRL    $16, CX
+	MOVW    CX, (AX)
+	ADDQ    BX, AX
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	MOVL    R12, BX
+	ANDL    $const_litMask, BX
+	MOVL    (4*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (4*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R12, R12
+	SHRL    $16, CX
+	MOVW    CX, (AX)
+	ADDQ    BX, AX
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	SHRL    $16, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	SHRL    $16, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	SHRL    $16, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	SHRL    $16, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	MOVL    R12, BX
+	ANDL    $const_litMask, BX
+	MOVL    (4*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (4*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R12, R12
+	SHRL    $16, CX
+	MOVW    CX, (AX)
+	ADDQ    BX, AX
+last0:
+	MOVL    R8, BX
+	ANDL    $const_litMask, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (0*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R8, R8
+	TESTB   $0x80, CX
+	JNE     special0
+	RORXL   $16, CX, CX
+	MOVW    CX, (SI)
+	ADDQ    BX, SI
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+last1:
+	MOVL    R9, BX
+	ANDL    $const_litMask, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (1*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R9, R9
+	TESTB   $0x80, CX
+	JNE     special1
+	RORXL   $16, CX, CX
+	MOVW    CX, (DI)
+	ADDQ    BX, DI
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+last2:
+	MOVL    R10, BX
+	ANDL    $const_litMask, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (2*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R10, R10
+	TESTB   $0x80, CX
+	JNE     special2
+	RORXL   $16, CX, CX
+	MOVW    CX, (BP)
+	ADDQ    BX, BP
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+last3:
+	MOVL    R11, BX
+	ANDL    $const_litMask, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (3*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R11, R11
+	TESTB   $0x80, CX
+	JNE     special3
+	RORXL   $16, CX, CX
+	MOVW    CX, (R15)
+	ADDQ    BX, R15
+	LZCNTQ  R11, DX
+	ADDQ    (3*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+last4:
+	MOVL    R12, BX
+	ANDL    $const_litMask, BX
+	MOVL    (4*lane__size+lane_lit)(R13)(BX*4), CX
+	MOVBLZX (4*lane__size+lane_lit+1)(R13)(BX*4), BX
+	SHRXQ   CX, R12, R12
+	TESTB   $0x80, CX
+	JNE     special4
+	RORXL   $16, CX, CX
+	MOVW    CX, (AX)
+	ADDQ    BX, AX
+	LZCNTQ  R12, DX
+	ADDQ    (4*lane__size+lane_p)(R13), DX
+	MOVQ    DX, (4*lane__size+lane_p)(R13)
+	MOVL    DX, R12
+	SHRQ    $3, DX
+	ANDL    $7, R12
+	SHRXQ   R12, (DX), R12
+	ORQ     R14, R12
+	JMP     turn
+
+	// lane 0: a special symbol (or a match, in litsN); CX = entry
+special0:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R8, DX
+	ADDQ    (0*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R8
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match0
+	TESTL   $0x8000, CX
+	JNE     sub0
+	CMPL    CX, $0x4000
+	JCS     leave0
+	JMP     long0
+sub0:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R8
+	BZHIQ   R15, R8, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (0*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (0*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx0
+	TESTB   $0x80, R11
+	JNE     match0
+	MOVB    CX, (SI)
+	ADDQ    $1, SI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done0
+subx0:
+	CMPL    CX, $0x4000
+	JCC     long0
+	SUBQ    $const_litBits, DX
+	JMP     leave0
+match0:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	JMP     dist0
+long0:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R8, R8
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R8, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R8, R8
+	ADDQ    R15, DX
+dist0:
+	MOVBLZX R8, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found0
+	CMPL    BX, $0x7fff0000
+	JEQ     bad0
+	SHRQ    $const_distBits, R8
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R8, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (0*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad0
+found0:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R8, R8
+	SARQ    $8, BX
+	SHRXQ   BX, R8, R8
+	SARQ    $8, BX
+	SUBQ    R8, BX
+copy0:
+	// BX = - distance, CX = length
+	LEAQ    32(SI)(CX*1), R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     exact0
+	ADDQ    SI, CX
+	CMPQ    BX, $-32
+	JGT     lt320
+by320:
+	VMOVDQU (SI)(BX*1), Y0
+	VMOVDQU Y0, (SI)
+	ADDQ    $32, SI
+	CMPQ    SI, CX
+	JCS     by320
+	MOVQ    CX, SI
+	JMP     done0
+lt320:
+	CMPQ    BX, $-16
+	JGT     lt160
+by160:
+	VMOVDQU (SI)(BX*1), X0
+	VMOVDQU X0, (SI)
+	ADDQ    $16, SI
+	CMPQ    SI, CX
+	JCS     by160
+	MOVQ    CX, SI
+	JMP     done0
+lt160:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (SI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep0:
+	VMOVDQU X0, (SI)
+	ADDQ    BX, SI
+	CMPQ    SI, CX
+	JCS     rep0
+	MOVQ    CX, SI
+	JMP     done0
+exact0:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (0*lane__size+lane_oend)(R13)
+	JHI     bad0
+by10:
+	MOVBLZX (SI)(BX*1), R15
+	MOVB    R15, (SI)
+	ADDQ    $1, SI
+	SUBL    $1, CX
+	JNE     by10
+done0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVL    DX, R8
+	SHRQ    $3, DX
+	ANDL    $7, R8
+	SHRXQ   R8, (DX), R8
+	ORQ     R14, R8
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last1
+near0:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (0*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy0
+	JMP     dist0
+bad0:
+	MOVQ    $0+const_maxLanes, BX
+	JMP     quit0
+	// end of block or invalid code
+leave0:
+	MOVQ    $0, BX
+quit0:
+	MOVQ    DX, (0*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R9, CX
+	ADDQ    CX, (1*lane__size+lane_p)(R13)
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	LZCNTQ  R12, CX
+	ADDQ    CX, (4*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 1: a special symbol (or a match, in litsN); CX = entry
+special1:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R9, DX
+	ADDQ    (1*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R9
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match1
+	TESTL   $0x8000, CX
+	JNE     sub1
+	CMPL    CX, $0x4000
+	JCS     leave1
+	JMP     long1
+sub1:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R9
+	BZHIQ   R15, R9, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (1*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (1*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx1
+	TESTB   $0x80, R11
+	JNE     match1
+	MOVB    CX, (DI)
+	ADDQ    $1, DI
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done1
+subx1:
+	CMPL    CX, $0x4000
+	JCC     long1
+	SUBQ    $const_litBits, DX
+	JMP     leave1
+match1:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	JMP     dist1
+long1:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R9, R9
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R9, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R9, R9
+	ADDQ    R15, DX
+dist1:
+	MOVBLZX R9, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found1
+	CMPL    BX, $0x7fff0000
+	JEQ     bad1
+	SHRQ    $const_distBits, R9
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R9, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (1*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad1
+found1:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R9, R9
+	SARQ    $8, BX
+	SHRXQ   BX, R9, R9
+	SARQ    $8, BX
+	SUBQ    R9, BX
+copy1:
+	// BX = - distance, CX = length
+	LEAQ    32(DI)(CX*1), R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     exact1
+	ADDQ    DI, CX
+	CMPQ    BX, $-32
+	JGT     lt321
+by321:
+	VMOVDQU (DI)(BX*1), Y0
+	VMOVDQU Y0, (DI)
+	ADDQ    $32, DI
+	CMPQ    DI, CX
+	JCS     by321
+	MOVQ    CX, DI
+	JMP     done1
+lt321:
+	CMPQ    BX, $-16
+	JGT     lt161
+by161:
+	VMOVDQU (DI)(BX*1), X0
+	VMOVDQU X0, (DI)
+	ADDQ    $16, DI
+	CMPQ    DI, CX
+	JCS     by161
+	MOVQ    CX, DI
+	JMP     done1
+lt161:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (DI)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep1:
+	VMOVDQU X0, (DI)
+	ADDQ    BX, DI
+	CMPQ    DI, CX
+	JCS     rep1
+	MOVQ    CX, DI
+	JMP     done1
+exact1:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (1*lane__size+lane_oend)(R13)
+	JHI     bad1
+by11:
+	MOVBLZX (DI)(BX*1), R15
+	MOVB    R15, (DI)
+	ADDQ    $1, DI
+	SUBL    $1, CX
+	JNE     by11
+done1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVL    DX, R9
+	SHRQ    $3, DX
+	ANDL    $7, R9
+	SHRXQ   R9, (DX), R9
+	ORQ     R14, R9
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last2
+near1:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (1*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy1
+	JMP     dist1
+bad1:
+	MOVQ    $1+const_maxLanes, BX
+	JMP     quit1
+	// end of block or invalid code
+leave1:
+	MOVQ    $1, BX
+quit1:
+	MOVQ    DX, (1*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R10, CX
+	ADDQ    CX, (2*lane__size+lane_p)(R13)
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	LZCNTQ  R12, CX
+	ADDQ    CX, (4*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 2: a special symbol (or a match, in litsN); CX = entry
+special2:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R10, DX
+	ADDQ    (2*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R10
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match2
+	TESTL   $0x8000, CX
+	JNE     sub2
+	CMPL    CX, $0x4000
+	JCS     leave2
+	JMP     long2
+sub2:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R10
+	BZHIQ   R15, R10, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (2*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (2*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx2
+	TESTB   $0x80, R11
+	JNE     match2
+	MOVB    CX, (BP)
+	ADDQ    $1, BP
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done2
+subx2:
+	CMPL    CX, $0x4000
+	JCC     long2
+	SUBQ    $const_litBits, DX
+	JMP     leave2
+match2:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	JMP     dist2
+long2:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R10, R10
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R10, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R10, R10
+	ADDQ    R15, DX
+dist2:
+	MOVBLZX R10, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found2
+	CMPL    BX, $0x7fff0000
+	JEQ     bad2
+	SHRQ    $const_distBits, R10
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R10, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (2*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad2
+found2:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R10, R10
+	SARQ    $8, BX
+	SHRXQ   BX, R10, R10
+	SARQ    $8, BX
+	SUBQ    R10, BX
+copy2:
+	// BX = - distance, CX = length
+	LEAQ    32(BP)(CX*1), R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     exact2
+	ADDQ    BP, CX
+	CMPQ    BX, $-32
+	JGT     lt322
+by322:
+	VMOVDQU (BP)(BX*1), Y0
+	VMOVDQU Y0, (BP)
+	ADDQ    $32, BP
+	CMPQ    BP, CX
+	JCS     by322
+	MOVQ    CX, BP
+	JMP     done2
+lt322:
+	CMPQ    BX, $-16
+	JGT     lt162
+by162:
+	VMOVDQU (BP)(BX*1), X0
+	VMOVDQU X0, (BP)
+	ADDQ    $16, BP
+	CMPQ    BP, CX
+	JCS     by162
+	MOVQ    CX, BP
+	JMP     done2
+lt162:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (BP)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep2:
+	VMOVDQU X0, (BP)
+	ADDQ    BX, BP
+	CMPQ    BP, CX
+	JCS     rep2
+	MOVQ    CX, BP
+	JMP     done2
+exact2:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (2*lane__size+lane_oend)(R13)
+	JHI     bad2
+by12:
+	MOVBLZX (BP)(BX*1), R15
+	MOVB    R15, (BP)
+	ADDQ    $1, BP
+	SUBL    $1, CX
+	JNE     by12
+done2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVL    DX, R10
+	SHRQ    $3, DX
+	ANDL    $7, R10
+	SHRXQ   R10, (DX), R10
+	ORQ     R14, R10
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     last3
+near2:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (2*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy2
+	JMP     dist2
+bad2:
+	MOVQ    $2+const_maxLanes, BX
+	JMP     quit2
+	// end of block or invalid code
+leave2:
+	MOVQ    $2, BX
+quit2:
+	MOVQ    DX, (2*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R11, CX
+	ADDQ    CX, (3*lane__size+lane_p)(R13)
+	LZCNTQ  R12, CX
+	ADDQ    CX, (4*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 3: a special symbol (or a match, in litsN); CX = entry
+special3:
+	MOVQ    SI, x-16(SP)
+	MOVQ    R8, y-8(SP)
+	LZCNTQ  R11, DX
+	ADDQ    (3*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, SI
+	ANDL    $7, SI
+	SHRXQ   SI, (BX), R11
+	MOVL    CX, R8
+	SHRL    $16, CX
+	TESTB   $0x40, R8
+	JEQ     match3
+	TESTL   $0x8000, CX
+	JNE     sub3
+	CMPL    CX, $0x4000
+	JCS     leave3
+	JMP     long3
+sub3:
+	// second-level table
+	MOVL    CX, SI
+	SHRL    $12, SI
+	ANDL    $7, SI
+	ADDL    $1, SI
+	SHRQ    $const_litBits, R11
+	BZHIQ   SI, R11, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (3*lane__size+lane_lit)(R13)(BX*4), R8
+	MOVWLZX (3*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R8
+	JNE     subx3
+	TESTB   $0x80, R8
+	JNE     match3
+	MOVB    CX, (R15)
+	ADDQ    $1, R15
+	ANDL    $63, R8
+	ADDQ    R8, DX
+	JMP     done3
+subx3:
+	CMPL    CX, $0x4000
+	JCC     long3
+	SUBQ    $const_litBits, DX
+	JMP     leave3
+match3:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R11, R11
+	ADDQ    BX, DX
+	JMP     dist3
+long3:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R11, R11
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), SI
+	MOVL    (SI)(CX*4), SI
+	MOVWLZX SI, CX
+	SHRL    $16, SI
+	BZHIQ   SI, R11, BX
+	ADDL    BX, CX
+	SHRXQ   SI, R11, R11
+	ADDQ    SI, DX
+dist3:
+	MOVBLZX R11, BX
+	MOVLQSX (3*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found3
+	CMPL    BX, $0x7fff0000
+	JEQ     bad3
+	SHRQ    $const_distBits, R11
+	ADDQ    $const_distBits, DX
+	MOVL    BX, SI
+	SHRL    $8, SI
+	BZHIQ   SI, R11, SI
+	SHRL    $16, BX
+	ADDL    SI, BX
+	MOVLQSX (3*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad3
+found3:
+	MOVBLZX BX, SI
+	ADDQ    SI, DX
+	BZHIQ   BX, R11, R11
+	SARQ    $8, BX
+	SHRXQ   BX, R11, R11
+	SARQ    $8, BX
+	SUBQ    R11, BX
+copy3:
+	// BX = - distance, CX = length
+	LEAQ    32(R15)(CX*1), SI
+	CMPQ    SI, (3*lane__size+lane_oend)(R13)
+	JHI     exact3
+	ADDQ    R15, CX
+	CMPQ    BX, $-32
+	JGT     lt323
+by323:
+	VMOVDQU (R15)(BX*1), Y0
+	VMOVDQU Y0, (R15)
+	ADDQ    $32, R15
+	CMPQ    R15, CX
+	JCS     by323
+	MOVQ    CX, R15
+	JMP     done3
+lt323:
+	CMPQ    BX, $-16
+	JGT     lt163
+by163:
+	VMOVDQU (R15)(BX*1), X0
+	VMOVDQU X0, (R15)
+	ADDQ    $16, R15
+	CMPQ    R15, CX
+	JCS     by163
+	MOVQ    CX, R15
+	JMP     done3
+lt163:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (R15)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), SI
+	VPSHUFB (SI)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), SI
+	MOVBLZX (SI)(BX*1), BX
+rep3:
+	VMOVDQU X0, (R15)
+	ADDQ    BX, R15
+	CMPQ    R15, CX
+	JCS     rep3
+	MOVQ    CX, R15
+	JMP     done3
+exact3:
+	// near the end of the output
+	SUBQ    $32, SI
+	CMPQ    SI, (3*lane__size+lane_oend)(R13)
+	JHI     bad3
+by13:
+	MOVBLZX (R15)(BX*1), SI
+	MOVB    SI, (R15)
+	ADDQ    $1, R15
+	SUBL    $1, CX
+	JNE     by13
+done3:
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVL    DX, R11
+	SHRQ    $3, DX
+	ANDL    $7, R11
+	SHRXQ   R11, (DX), R11
+	ORQ     R14, R11
+	MOVQ    x-16(SP), SI
+	MOVQ    y-8(SP), R8
+	JMP     last4
+near3:
+	// distance < length, or a distance that needs the second table
+	MOVQ    SI, x-16(SP)
+	MOVQ    R8, y-8(SP)
+	MOVQ    (3*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy3
+	JMP     dist3
+bad3:
+	MOVQ    $3+const_maxLanes, BX
+	JMP     quit3
+	// end of block or invalid code
+leave3:
+	MOVQ    $3, BX
+quit3:
+	MOVQ    DX, (3*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), SI
+	MOVQ    y-8(SP), R8
+	// the lanes after this one have literals that are not counted yet
+	LZCNTQ  R12, CX
+	ADDQ    CX, (4*lane__size+lane_p)(R13)
+	JMP     out
+
+	// lane 4: a special symbol (or a match, in litsN); CX = entry
+special4:
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	LZCNTQ  R12, DX
+	ADDQ    (4*lane__size+lane_p)(R13), DX
+	MOVQ    DX, BX
+	SHRQ    $3, BX
+	MOVL    DX, R15
+	ANDL    $7, R15
+	SHRXQ   R15, (BX), R12
+	MOVL    CX, R11
+	SHRL    $16, CX
+	TESTB   $0x40, R11
+	JEQ     match4
+	TESTL   $0x8000, CX
+	JNE     sub4
+	CMPL    CX, $0x4000
+	JCS     leave4
+	JMP     long4
+sub4:
+	// second-level table
+	MOVL    CX, R15
+	SHRL    $12, R15
+	ANDL    $7, R15
+	ADDL    $1, R15
+	SHRQ    $const_litBits, R12
+	BZHIQ   R15, R12, BX
+	ANDL    $0xfff, CX
+	ADDL    CX, BX
+	MOVL    (4*lane__size+lane_lit)(R13)(BX*4), R11
+	MOVWLZX (4*lane__size+lane_lit+2)(R13)(BX*4), CX
+	ADDQ    $const_litBits, DX
+	TESTB   $0x40, R11
+	JNE     subx4
+	TESTB   $0x80, R11
+	JNE     match4
+	MOVB    CX, (AX)
+	ADDQ    $1, AX
+	ANDL    $63, R11
+	ADDQ    R11, DX
+	JMP     done4
+subx4:
+	CMPL    CX, $0x4000
+	JCC     long4
+	SUBQ    $const_litBits, DX
+	JMP     leave4
+match4:
+	// CX = length, bits << 8
+	MOVL    CX, BX
+	SHRL    $8, BX
+	MOVBLZX CX, CX
+	SHRXQ   BX, R12, R12
+	ADDQ    BX, DX
+	JMP     dist4
+long4:
+	// length symbol << 4 | code bits
+	MOVL    CX, BX
+	ANDL    $15, BX
+	SHRXQ   BX, R12, R12
+	ADDQ    BX, DX
+	SHRL    $4, CX
+	ANDL    $31, CX
+	LEAQ    lengths<>(SB), R15
+	MOVL    (R15)(CX*4), R15
+	MOVWLZX R15, CX
+	SHRL    $16, R15
+	BZHIQ   R15, R12, BX
+	ADDL    BX, CX
+	SHRXQ   R15, R12, R12
+	ADDQ    R15, DX
+dist4:
+	MOVBLZX R12, BX
+	MOVLQSX (4*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JLT     found4
+	CMPL    BX, $0x7fff0000
+	JEQ     bad4
+	SHRQ    $const_distBits, R12
+	ADDQ    $const_distBits, DX
+	MOVL    BX, R15
+	SHRL    $8, R15
+	BZHIQ   R15, R12, R15
+	SHRL    $16, BX
+	ADDL    R15, BX
+	MOVLQSX (4*lane__size+lane_dist)(R13)(BX*4), BX
+	TESTQ   BX, BX
+	JGE     bad4
+found4:
+	MOVBLZX BX, R15
+	ADDQ    R15, DX
+	BZHIQ   BX, R12, R12
+	SARQ    $8, BX
+	SHRXQ   BX, R12, R12
+	SARQ    $8, BX
+	SUBQ    R12, BX
+copy4:
+	// BX = - distance, CX = length
+	LEAQ    32(AX)(CX*1), R15
+	CMPQ    R15, (4*lane__size+lane_oend)(R13)
+	JHI     exact4
+	ADDQ    AX, CX
+	CMPQ    BX, $-32
+	JGT     lt324
+by324:
+	VMOVDQU (AX)(BX*1), Y0
+	VMOVDQU Y0, (AX)
+	ADDQ    $32, AX
+	CMPQ    AX, CX
+	JCS     by324
+	MOVQ    CX, AX
+	JMP     done4
+lt324:
+	CMPQ    BX, $-16
+	JGT     lt164
+by164:
+	VMOVDQU (AX)(BX*1), X0
+	VMOVDQU X0, (AX)
+	ADDQ    $16, AX
+	CMPQ    AX, CX
+	JCS     by164
+	MOVQ    CX, AX
+	JMP     done4
+lt164:
+	// repeat a pattern of 1-15 bytes
+	VMOVDQU (AX)(BX*1), X0
+	NEGQ    BX
+	SHLQ    $4, BX
+	LEAQ    pattern<>(SB), R15
+	VPSHUFB (R15)(BX*1), X0, X0
+	SHRQ    $4, BX
+	LEAQ    period<>(SB), R15
+	MOVBLZX (R15)(BX*1), BX
+rep4:
+	VMOVDQU X0, (AX)
+	ADDQ    BX, AX
+	CMPQ    AX, CX
+	JCS     rep4
+	MOVQ    CX, AX
+	JMP     done4
+exact4:
+	// near the end of the output
+	SUBQ    $32, R15
+	CMPQ    R15, (4*lane__size+lane_oend)(R13)
+	JHI     bad4
+by14:
+	MOVBLZX (AX)(BX*1), R15
+	MOVB    R15, (AX)
+	ADDQ    $1, AX
+	SUBL    $1, CX
+	JNE     by14
+done4:
+	MOVQ    DX, (4*lane__size+lane_p)(R13)
+	MOVL    DX, R12
+	SHRQ    $3, DX
+	ANDL    $7, R12
+	SHRXQ   R12, (DX), R12
+	ORQ     R14, R12
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     turn
+near4:
+	// distance < length, or a distance that needs the second table
+	MOVQ    R15, x-16(SP)
+	MOVQ    R11, y-8(SP)
+	MOVQ    (4*lane__size+lane_p)(R13), DX
+	TESTQ   BX, BX
+	JLT     copy4
+	JMP     dist4
+bad4:
+	MOVQ    $4+const_maxLanes, BX
+	JMP     quit4
+	// end of block or invalid code
+leave4:
+	MOVQ    $4, BX
+quit4:
+	MOVQ    DX, (4*lane__size+lane_p)(R13)
+	MOVQ    x-16(SP), R15
+	MOVQ    y-8(SP), R11
+	JMP     out
+
+full0:
+	MOVQ    $0, BX
+	JMP     out
+full1:
+	MOVQ    $1, BX
+	JMP     out
+full2:
+	MOVQ    $2, BX
+	JMP     out
+full3:
+	MOVQ    $3, BX
+	JMP     out
+full4:
+	MOVQ    $4, BX
+out:
+	MOVQ    SI, (0*lane__size+lane_o)(R13)
+	MOVQ    DI, (1*lane__size+lane_o)(R13)
+	MOVQ    BP, (2*lane__size+lane_o)(R13)
+	MOVQ    R15, (3*lane__size+lane_o)(R13)
+	MOVQ    AX, (4*lane__size+lane_o)(R13)
+	VZEROUPPER
+	MOVQ    BX, ret+8(FP)
+	RET
+
 // func cpuid(leaf, sub uint32) (eax, ebx, ecx, edx uint32)
 TEXT ·cpuid(SB), NOSPLIT, $0-24
 	MOVL    leaf+0(FP), AX

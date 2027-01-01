@@ -23,9 +23,17 @@ matches; a match takes the path for special symbols.
 Per lane, three registers hold O (output position), W (window: the next input
 bits) and S (bits used since the window was loaded; only the low six bits
 count, table entries are added whole). The input position is in memory.
+
+wideN and wlitsN are a second version for up to five lanes. S is not kept
+there: the top bit of the window is set when it is loaded, so that the number
+of zeros above it tells how many bits have been used. That takes fewer
+instructions but more time for a single lane. Which one is quicker depends on
+the processor, see loopTuner in inflate.go.
 """
 LOOKS, LITLOOKS = 3, 5
-REG = [('SI', 'R8', 'R9'), ('DI', 'R10', 'R11'), ('BP', 'R12', 'R14'), ('R15', 'AX', 'DX')]
+REG3 = [('SI', 'R8', 'R9'), ('DI', 'R10', 'R11'), ('BP', 'R12', 'R14'), ('R15', 'AX', 'DX')]
+REG2 = [('SI', 'R8', 'DX'), ('DI', 'R9', 'DX'), ('BP', 'R10', 'DX'), ('R15', 'R11', 'DX'), ('AX', 'R12', 'DX')]  # DX: scratch
+REG, WIDE = REG3, False
 out = []
 
 def w(s): out.append('\t' + s)
@@ -38,12 +46,21 @@ def mem(k, field, idx=None):
 def refill(P, W):
     """W = the next 57 or more bits at position P; destroys P."""
     w(f'MOVL    {P}, {W}'); w(f'SHRQ    $3, {P}'); w(f'ANDL    $7, {W}'); w(f'SHRXQ   {W}, ({P}), {W}')
+    if WIDE: w(f'ORQ     R14, {W}')
+
+def used(k, S):
+    """S = the input position after the bits used of the window."""
+    if WIDE: w(f'LZCNTQ  {REG[k][1]}, {S}')
+    else: w(f'ANDL    $63, {S}')
 
 def look(k, first):
     """Literal lookup: write two bytes, advance by the number of literals."""
     O, W, S = REG[k]
     w(f'MOVL    {W}, BX'); w('ANDL    $const_litMask, BX')
-    if first:
+    if WIDE:
+        w(f'MOVL    {mem(k, "lane_lit", "BX")}, CX'); w(f'MOVBLZX {mem(k, "lane_lit+1", "BX")}, BX')
+        w(f'SHRXQ   CX, {W}, {W}'); w('SHRL    $16, CX')
+    elif first:
         w(f'MOVL    {mem(k, "lane_lit", "BX")}, {S}'); w(f'MOVBLZX {mem(k, "lane_lit+1", "BX")}, BX')
         w(f'RORXL   $16, {S}, CX'); w(f'SHRXQ   {S}, {W}, {W}')
     else:
@@ -54,14 +71,15 @@ def look(k, first):
 def commit(k):
     """Advance the input position by the bits used and reload the window."""
     O, W, S = REG[k]
-    w(f'ANDL    $63, {S}'); w(f'ADDQ    {mem(k, "lane_p")}, {S}'); w(f'MOVQ    {S}, {mem(k, "lane_p")}')
+    used(k, S); w(f'ADDQ    {mem(k, "lane_p")}, {S}'); w(f'MOVQ    {S}, {mem(k, "lane_p")}')
     refill(S, W)
 
 def last_look(k, lits):
     O, W, S = REG[k]
     w(f'MOVL    {W}, BX'); w('ANDL    $const_litMask, BX')
     w(f'MOVL    {mem(k, "lane_lit", "BX")}, CX'); w(f'MOVBLZX {mem(k, "lane_lit+1", "BX")}, BX')
-    w(f'SHRXQ   CX, {W}, {W}'); w(f'ADDL    CX, {S}')
+    w(f'SHRXQ   CX, {W}, {W}')
+    if not WIDE: w(f'ADDL    CX, {S}')
     if lits:
         w('TESTB   $0x80, CX'); w(f'JNE     special{k}')
         w('RORXL   $16, CX, CX'); w(f'MOVW    CX, ({O})'); w(f'ADDQ    BX, {O}')
@@ -70,10 +88,17 @@ def last_look(k, lits):
     w('CMPB    CX, $-64'); w(f'JEQ     special{k}')
     comment('flags: LT = match, GT = literals')
     w('RORXL   $16, CX, CX'); w(f'MOVW    CX, ({O})'); w(f'LEAQ    ({O})(BX*1), {O}')
-    w('CMOVLGT zero<>(SB), CX'); w('RORXL   $8, CX, BX'); w(f'SHRXQ   BX, {W}, {W}'); w(f'LEAL    ({S})(BX*1), {S}')
+    w('CMOVLGT zero<>(SB), CX'); w('RORXL   $8, CX, BX'); w(f'SHRXQ   BX, {W}, {W}')
+    if not WIDE: w(f'LEAL    ({S})(BX*1), {S}')
     w('MOVBLZX CX, CX'); w(f'MOVBLZX {W}, BX'); w('CMOVLGT null<>(SB), BX')
-    w(f'MOVLQSX {mem(k, "lane_dist", "BX")}, BX'); w(f'ADDL    BX, {S}')
-    w(f'BZHIQ   BX, {W}, {W}'); w('SARQ    $8, BX'); w(f'SHRXQ   BX, {W}, {W}'); w('SARQ    $8, BX'); w(f'SUBQ    {W}, BX')
+    w(f'MOVLQSX {mem(k, "lane_dist", "BX")}, BX')
+    if WIDE:
+        X = S
+        w(f'BZHIQ   BX, {W}, {X}'); w(f'SHRXQ   BX, {W}, {W}')
+    else:
+        X = W
+        w(f'ADDL    BX, {S}'); w(f'BZHIQ   BX, {W}, {X}')
+    w('SARQ    $8, BX'); w(f'SHRXQ   BX, {X}, {X}'); w('SARQ    $8, BX'); w(f'SUBQ    {X}, BX')
     commit(k)
     comment('BX = - distance, CX = length')
     w(f'LEAQ    (BX)(CX*1), {S}'); w(f'TESTQ   {S}, {S}'); w(f'JGT     near{k}')
@@ -84,7 +109,8 @@ def slow(k, n):
     """The rare cases of lane k. S holds the input position here; two
     registers of another lane are saved for scratch."""
     O, W, S = REG[k]
-    X, Y = REG[3][1:] if k != 3 else REG[0][1:]
+    other = REG[3 if k != 3 else 0]
+    X, Y = other[:2] if WIDE else other[1:]
     nxt = f'last{k+1}' if k + 1 < n else 'turn'
     save = lambda: (w(f'MOVQ    {X}, x-16(SP)'), w(f'MOVQ    {Y}, y-8(SP)'))
     restore = lambda: (w(f'MOVQ    x-16(SP), {X}'), w(f'MOVQ    y-8(SP), {Y}'))
@@ -92,7 +118,7 @@ def slow(k, n):
     comment(f'lane {k}: a special symbol (or a match, in litsN); CX = entry')
     label(f'special{k}')
     save()
-    w(f'ANDL    $63, {S}'); w(f'ADDQ    {mem(k, "lane_p")}, {S}')
+    used(k, S); w(f'ADDQ    {mem(k, "lane_p")}, {S}')
     w(f'MOVQ    {S}, BX'); w('SHRQ    $3, BX'); w(f'MOVL    {S}, {X}'); w(f'ANDL    $7, {X}'); w(f'SHRXQ   {X}, (BX), {W}')
     w(f'MOVL    CX, {Y}'); w('SHRL    $16, CX')
     w(f'TESTB   $0x40, {Y}'); w(f'JEQ     match{k}')
@@ -157,13 +183,15 @@ def slow(k, n):
     if k + 1 < n:
         comment('the lanes after this one have literals that are not counted yet')
     for j in range(k + 1, n):
-        w(f'ANDL    $63, {REG[j][2]}'); w(f'ADDQ    {REG[j][2]}, {mem(j, "lane_p")}')
+        S = 'CX' if WIDE else REG[j][2]
+        used(j, S); w(f'ADDQ    {S}, {mem(j, "lane_p")}')
     w('JMP     out')
 
 def function(name, n, lits):
     out.append(f'\n// func {name}(z *laneSet) int')
     out.append(f'TEXT ·{name}(SB), NOSPLIT, $24-16')
     w('MOVQ    z+0(FP), R13')
+    if WIDE: w('MOVQ    $1, R14'); w('SHLQ    $63, R14')
     for k in range(n):
         O, W, S = REG[k]
         w(f'MOVQ    {mem(k, "lane_o")}, {O}'); w(f'MOVQ    {mem(k, "lane_p")}, {S}'); refill(S, W)
@@ -211,6 +239,9 @@ data('pattern', rows, 8)
 data('period', [16 // d * d if d else 0 for d in range(16)], 1)
 for n in range(1, 5): function(f'fast{n}', n, False)
 for n in range(1, 5): function(f'lits{n}', n, True)
+REG, WIDE = REG2, True
+for n in range(1, 6): function(f'wide{n}', n, False)
+for n in range(1, 6): function(f'wlits{n}', n, True)
 out.append('''
 // func cpuid(leaf, sub uint32) (eax, ebx, ecx, edx uint32)
 TEXT ·cpuid(SB), NOSPLIT, $0-24

@@ -1,0 +1,5323 @@
+{
+ "machine": {
+  "cpus": 2,
+  "platform": "linux"
+ },
+ "bin": "depthtrace",
+ "version": "depthtrace 2.6.0",
+ "threads": "2",
+ "w8": {
+  "short, 1-kb windows, depthtrace": {
+   "t1": {
+    "wall": 1.4768665560004592,
+    "cpu": 1.474828,
+    "rss": 19.6640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.568,
+     1.477,
+     1.729,
+     1.411,
+     1.436
+    ]
+   },
+   "t2": {
+    "wall": 0.7313285139998698,
+    "cpu": 1.429263,
+    "rss": 22.79296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.753,
+     0.719,
+     0.722,
+     0.77,
+     0.731
+    ]
+   },
+   "result": ""
+  },
+  "short, 1-kb windows, pandepth": {
+   "t1": {
+    "wall": 2.2562341749999177,
+    "cpu": 2.2404319999999998,
+    "rss": 124.7734375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.287,
+     2.25,
+     2.256,
+     2.24,
+     2.256
+    ]
+   },
+   "t2": {
+    "wall": 1.5935560440002519,
+    "cpu": 2.85464,
+    "rss": 126.30859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.551,
+     1.594,
+     1.594,
+     1.613,
+     1.589
+    ]
+   },
+   "result": "same numbers"
+  },
+  "short, 1-kb windows, mates once, depthtrace": {
+   "t1": {
+    "wall": 1.481418575999669,
+    "cpu": 1.4860010000000001,
+    "rss": 18.0703125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.502,
+     1.461,
+     1.481,
+     1.466,
+     1.532
+    ]
+   },
+   "t2": {
+    "wall": 0.7887856750003266,
+    "cpu": 1.5127449999999998,
+    "rss": 22.296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.789,
+     0.778,
+     0.759,
+     0.822,
+     0.79
+    ]
+   },
+   "result": ""
+  },
+  "short, 1-kb windows, mates once, mosdepth": {
+   "t1": {
+    "wall": 2.3456312079997588,
+    "cpu": 2.335453,
+    "rss": 80.734375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.347,
+     2.367,
+     2.346,
+     2.28,
+     2.314
+    ]
+   },
+   "t2": {
+    "wall": 2.367864577999171,
+    "cpu": 3.185102,
+    "rss": 81.5859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.301,
+     2.3,
+     2.431,
+     2.368,
+     2.509
+    ]
+   },
+   "result": "other definition"
+  },
+  "short, every position, text, depthtrace": {
+   "t1": {
+    "wall": 1.9606181610006388,
+    "cpu": 1.805018,
+    "rss": 42.40625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.389,
+     1.965,
+     1.961,
+     1.886,
+     1.934
+    ]
+   },
+   "t2": {
+    "wall": 1.1920140759993956,
+    "cpu": 1.9062489999999999,
+    "rss": 51.859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.267,
+     1.291,
+     1.121,
+     1.127,
+     1.192
+    ]
+   },
+   "result": ""
+  },
+  "short, every position, text, samtools": {
+   "t1": {
+    "wall": 3.197789871000168,
+    "cpu": 3.0325610000000003,
+    "rss": 3.109375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     3.217,
+     3.198,
+     3.032,
+     3.147,
+     3.365
+    ]
+   },
+   "t2": {
+    "wall": 2.4700639920001777,
+    "cpu": 3.8072519999999996,
+    "rss": 4.125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.47,
+     2.526,
+     2.441,
+     2.374,
+     2.731
+    ]
+   },
+   "result": "same numbers"
+  },
+  "short, 500 regions of 300 bp, depthtrace": {
+   "t1": {
+    "wall": 0.3469420919991535,
+    "cpu": 0.341136,
+    "rss": 15.2578125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.347,
+     0.357,
+     0.347,
+     0.346,
+     0.355
+    ]
+   },
+   "t2": {
+    "wall": 0.1925050990003001,
+    "cpu": 0.34988800000000003,
+    "rss": 17.296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.214,
+     0.185,
+     0.186,
+     0.193,
+     0.193
+    ]
+   },
+   "result": ""
+  },
+  "short, 500 regions of 300 bp, pandepth": {
+   "t1": {
+    "wall": 0.47016824199999974,
+    "cpu": 0.463423,
+    "rss": 120.25,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.512,
+     0.48,
+     0.47,
+     0.459,
+     0.459
+    ]
+   },
+   "t2": {
+    "wall": 0.4107080510002561,
+    "cpu": 0.678256,
+    "rss": 121.5625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.431,
+     0.412,
+     0.398,
+     0.409,
+     0.411
+    ]
+   },
+   "result": "same numbers"
+  },
+  "short, 500 regions of 300 bp, mosdepth": {
+   "t1": {
+    "wall": 2.2450175829999353,
+    "cpu": 2.235302,
+    "rss": 80.4296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.221,
+     2.247,
+     2.245,
+     2.213,
+     2.256
+    ]
+   },
+   "t2": {
+    "wall": 2.1920835290002287,
+    "cpu": 2.9033010000000004,
+    "rss": 81.21875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.192,
+     2.166,
+     2.182,
+     2.196,
+     2.227
+    ]
+   },
+   "result": "other definition"
+  },
+  "long, 1-kb windows, depthtrace": {
+   "t1": {
+    "wall": 0.754694770000242,
+    "cpu": 0.7575259999999999,
+    "rss": 23.90234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.766,
+     0.755,
+     0.785,
+     0.755,
+     0.754
+    ]
+   },
+   "t2": {
+    "wall": 0.43068704699999216,
+    "cpu": 0.7996989999999999,
+    "rss": 27.5859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.571,
+     0.424,
+     0.43,
+     0.44,
+     0.431
+    ]
+   },
+   "result": ""
+  },
+  "long, 1-kb windows, pandepth": {
+   "t1": {
+    "wall": 1.5225568010000643,
+    "cpu": 1.518575,
+    "rss": 122.78515625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.523,
+     1.496,
+     1.495,
+     1.524,
+     1.545
+    ]
+   },
+   "t2": {
+    "wall": 1.0760857120003493,
+    "cpu": 1.6588319999999999,
+    "rss": 124.2890625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.07,
+     1.068,
+     1.076,
+     1.089,
+     1.111
+    ]
+   },
+   "result": "same numbers"
+  },
+  "long, 1-kb windows, mates once, depthtrace": {
+   "t1": {
+    "wall": 0.8693598909994762,
+    "cpu": 0.868267,
+    "rss": 23.8671875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.869,
+     0.867,
+     0.879,
+     0.903,
+     0.846
+    ]
+   },
+   "t2": {
+    "wall": 0.4947290640002393,
+    "cpu": 0.909253,
+    "rss": 27.7109375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.498,
+     0.491,
+     0.506,
+     0.495,
+     0.492
+    ]
+   },
+   "result": ""
+  },
+  "long, 1-kb windows, mates once, mosdepth": {
+   "t1": {
+    "wall": 1.3101514290001433,
+    "cpu": 1.3065730000000002,
+    "rss": 43.08984375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.322,
+     1.296,
+     1.333,
+     1.31,
+     1.278
+    ]
+   },
+   "t2": {
+    "wall": 1.1808002629995826,
+    "cpu": 1.574056,
+    "rss": 43.80859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.176,
+     1.212,
+     1.221,
+     1.181,
+     1.173
+    ]
+   },
+   "result": "other definition"
+  },
+  "long, every position, text, depthtrace": {
+   "t1": {
+    "wall": 1.1635873390005145,
+    "cpu": 1.103386,
+    "rss": 37.625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.162,
+     1.164,
+     1.134,
+     1.184,
+     1.164
+    ]
+   },
+   "t2": {
+    "wall": 0.6464466940005877,
+    "cpu": 1.094114,
+    "rss": 45.49609375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.646,
+     0.638,
+     0.652,
+     0.671,
+     0.635
+    ]
+   },
+   "result": ""
+  },
+  "long, every position, text, samtools": {
+   "t1": {
+    "wall": 1.9004020849997687,
+    "cpu": 1.8122089999999997,
+    "rss": 7.1953125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.972,
+     1.9,
+     1.895,
+     1.926,
+     1.896
+    ]
+   },
+   "t2": {
+    "wall": 1.3475814430003084,
+    "cpu": 2.15525,
+    "rss": 8.1484375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.298,
+     1.359,
+     1.263,
+     1.367,
+     1.348
+    ]
+   },
+   "result": "same numbers"
+  },
+  "long, 500 regions of 300 bp, depthtrace": {
+   "t1": {
+    "wall": 0.7526502849996177,
+    "cpu": 0.742447,
+    "rss": 23.1328125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.755,
+     0.743,
+     0.774,
+     0.753,
+     0.742
+    ]
+   },
+   "t2": {
+    "wall": 0.4259016519999932,
+    "cpu": 0.794701,
+    "rss": 28.1796875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.419,
+     0.419,
+     0.442,
+     0.44,
+     0.426
+    ]
+   },
+   "result": ""
+  },
+  "long, 500 regions of 300 bp, pandepth": {
+   "t1": {
+    "wall": 1.264397091000319,
+    "cpu": 1.2527519999999999,
+    "rss": 138.28515625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.253,
+     1.264,
+     1.271,
+     1.236,
+     1.275
+    ]
+   },
+   "t2": {
+    "wall": 0.9890198479997707,
+    "cpu": 1.680595,
+    "rss": 139.63671875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.989,
+     0.981,
+     0.99,
+     1.001,
+     0.969
+    ]
+   },
+   "result": "same numbers"
+  },
+  "long, 500 regions of 300 bp, mosdepth": {
+   "t1": {
+    "wall": 1.2332484439994005,
+    "cpu": 1.227001,
+    "rss": 42.83203125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.232,
+     1.232,
+     1.233,
+     1.255,
+     1.243
+    ]
+   },
+   "t2": {
+    "wall": 1.1204838079993351,
+    "cpu": 1.480248,
+    "rss": 43.609375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.106,
+     1.179,
+     1.143,
+     1.118,
+     1.12
+    ]
+   },
+   "result": "other definition"
+  }
+ },
+ "w9": {
+  "BAM, 1-kb windows, depthtrace": {
+   "t1": {
+    "wall": 0.7768581439995614,
+    "cpu": 0.7751769999999999,
+    "rss": 19.375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.757,
+     0.766,
+     0.777,
+     0.777,
+     0.829
+    ]
+   },
+   "t2": {
+    "wall": 0.3995911830006662,
+    "cpu": 0.772012,
+    "rss": 22.73828125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.43,
+     0.4,
+     0.399,
+     0.399,
+     0.409
+    ]
+   },
+   "result": ""
+  },
+  "BAM, 1-kb windows, pandepth": {
+   "t1": {
+    "wall": 1.2713121370006775,
+    "cpu": 1.264074,
+    "rss": 124.60546875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.272,
+     1.279,
+     1.271,
+     1.243,
+     1.244
+    ]
+   },
+   "t2": {
+    "wall": 1.000556097000299,
+    "cpu": 1.712226,
+    "rss": 125.66796875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.098,
+     0.995,
+     1.001,
+     1.022,
+     0.99
+    ]
+   },
+   "result": "same numbers"
+  },
+  "BAM, 1-kb windows, mates once, depthtrace": {
+   "t1": {
+    "wall": 0.8386015319993021,
+    "cpu": 0.8307899999999999,
+    "rss": 17.8359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.87,
+     0.942,
+     0.839,
+     0.816,
+     0.827
+    ]
+   },
+   "t2": {
+    "wall": 0.440043472999605,
+    "cpu": 0.84803,
+    "rss": 22.08203125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.44,
+     0.436,
+     0.441,
+     0.438,
+     0.46
+    ]
+   },
+   "result": ""
+  },
+  "BAM, 1-kb windows, mates once, mosdepth": {
+   "t1": {
+    "wall": 1.3381369649996486,
+    "cpu": 1.330386,
+    "rss": 80.67578125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.354,
+     1.345,
+     1.331,
+     1.307,
+     1.338
+    ]
+   },
+   "t2": {
+    "wall": 1.3962074560004112,
+    "cpu": 2.096998,
+    "rss": 81.2734375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.441,
+     1.378,
+     1.332,
+     1.396,
+     1.4
+    ]
+   },
+   "result": "other definition"
+  },
+  "BAM, every position, text, depthtrace": {
+   "t1": {
+    "wall": 1.2994968839993817,
+    "cpu": 1.153303,
+    "rss": 44.0703125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.041,
+     1.228,
+     1.369,
+     1.315,
+     1.299
+    ]
+   },
+   "t2": {
+    "wall": 0.7668360269999539,
+    "cpu": 1.1834289999999998,
+    "rss": 51.04296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.699,
+     0.767,
+     0.807,
+     0.795,
+     0.733
+    ]
+   },
+   "result": ""
+  },
+  "BAM, every position, text, samtools": {
+   "t1": {
+    "wall": 2.0151385090002805,
+    "cpu": 1.849626,
+    "rss": 3.15234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.747,
+     2.242,
+     2.631,
+     2.015,
+     1.899
+    ]
+   },
+   "t2": {
+    "wall": 1.6918001260000892,
+    "cpu": 2.603164,
+    "rss": 3.91015625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.724,
+     1.645,
+     1.917,
+     1.692,
+     1.584
+    ]
+   },
+   "result": "same numbers"
+  },
+  "BAM, 500 regions of 300 bp, depthtrace": {
+   "t1": {
+    "wall": 0.20328790199982905,
+    "cpu": 0.199992,
+    "rss": 15.28515625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.203,
+     0.204,
+     0.204,
+     0.203,
+     0.202
+    ]
+   },
+   "t2": {
+    "wall": 0.11317306700038898,
+    "cpu": 0.204592,
+    "rss": 17.5625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.114,
+     0.111,
+     0.113,
+     0.113,
+     0.121
+    ]
+   },
+   "result": ""
+  },
+  "BAM, 500 regions of 300 bp, pandepth": {
+   "t1": {
+    "wall": 0.276006445999883,
+    "cpu": 0.268851,
+    "rss": 120.06640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.275,
+     0.276,
+     0.276,
+     0.287,
+     0.264
+    ]
+   },
+   "t2": {
+    "wall": 0.2846587699996235,
+    "cpu": 0.444783,
+    "rss": 121.0703125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.285,
+     0.276,
+     0.299,
+     0.276,
+     0.296
+    ]
+   },
+   "result": "same numbers"
+  },
+  "BAM, 500 regions of 300 bp, mosdepth": {
+   "t1": {
+    "wall": 1.272660638999696,
+    "cpu": 1.270333,
+    "rss": 80.359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.258,
+     1.273,
+     1.303,
+     1.269,
+     1.288
+    ]
+   },
+   "t2": {
+    "wall": 1.3166847020002024,
+    "cpu": 1.9853640000000001,
+    "rss": 81.00390625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.314,
+     1.268,
+     1.332,
+     1.317,
+     1.346
+    ]
+   },
+   "result": "other definition"
+  },
+  "CRAM 3.0, 1-kb windows, depthtrace": {
+   "t1": {
+    "wall": 0.396930906000307,
+    "cpu": 0.389251,
+    "rss": 25.98828125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.397,
+     0.387,
+     0.389,
+     0.406,
+     0.409
+    ]
+   },
+   "t2": {
+    "wall": 0.21349969299990335,
+    "cpu": 0.40750299999999995,
+    "rss": 40.6640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.213,
+     0.224,
+     0.227,
+     0.213,
+     0.213
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.0, 1-kb windows, pandepth": {
+   "t1": {
+    "wall": 0.7915549079998527,
+    "cpu": 0.783589,
+    "rss": 129.07421875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.777,
+     0.819,
+     0.792,
+     0.789,
+     0.819
+    ]
+   },
+   "t2": {
+    "wall": 0.5987605609998354,
+    "cpu": 0.902639,
+    "rss": 156.0078125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.593,
+     0.562,
+     0.618,
+     0.616,
+     0.599
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.0, 1-kb windows, mates once, depthtrace": {
+   "t1": {
+    "wall": 0.6847975399996358,
+    "cpu": 0.678269,
+    "rss": 24.91015625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.685,
+     0.663,
+     0.675,
+     0.709,
+     0.686
+    ]
+   },
+   "t2": {
+    "wall": 0.3675157669995315,
+    "cpu": 0.70092,
+    "rss": 42.79296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.38,
+     0.38,
+     0.368,
+     0.361,
+     0.359
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.0, 1-kb windows, mates once, mosdepth": {
+   "t1": {
+    "wall": 1.2816380280000885,
+    "cpu": 1.272429,
+    "rss": 86.2265625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.238,
+     1.303,
+     1.407,
+     1.282,
+     1.23
+    ]
+   },
+   "t2": {
+    "wall": 1.0385482029996638,
+    "cpu": 1.379983,
+    "rss": 97.31640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.042,
+     1.029,
+     1.13,
+     1.039,
+     1.031
+    ]
+   },
+   "result": "other definition"
+  },
+  "CRAM 3.0, every position, text, depthtrace": {
+   "t1": {
+    "wall": 0.9095715479998034,
+    "cpu": 0.7662019999999999,
+    "rss": 56.5,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.809,
+     0.91,
+     0.91,
+     0.935,
+     0.894
+    ]
+   },
+   "t2": {
+    "wall": 0.5513331090005522,
+    "cpu": 0.779728,
+    "rss": 91.765625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.58,
+     0.583,
+     0.523,
+     0.551,
+     0.511
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.0, every position, text, samtools": {
+   "t1": {
+    "wall": 1.48583665499973,
+    "cpu": 1.3301290000000001,
+    "rss": 8.3046875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.486,
+     1.397,
+     1.457,
+     1.512,
+     1.576
+    ]
+   },
+   "t2": {
+    "wall": 1.2865096690002247,
+    "cpu": 1.6676819999999999,
+    "rss": 18.0078125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.228,
+     1.379,
+     1.266,
+     1.315,
+     1.287
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.0, 500 regions of 300 bp, depthtrace": {
+   "t1": {
+    "wall": 0.27555953600040084,
+    "cpu": 0.27069499999999996,
+    "rss": 31.859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.276,
+     0.276,
+     0.276,
+     0.275,
+     0.265
+    ]
+   },
+   "t2": {
+    "wall": 0.18204442099977314,
+    "cpu": 0.301525,
+    "rss": 36.77734375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.182,
+     0.183,
+     0.175,
+     0.184,
+     0.167
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.0, 500 regions of 300 bp, pandepth": {
+   "t1": {
+    "wall": 0.41934036499969807,
+    "cpu": 0.410067,
+    "rss": 124.81640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.419,
+     0.409,
+     0.431,
+     0.419,
+     0.408
+    ]
+   },
+   "t2": {
+    "wall": 0.40130570600013016,
+    "cpu": 0.53642,
+    "rss": 144.796875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.401,
+     0.406,
+     0.366,
+     0.456,
+     0.364
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.0, 500 regions of 300 bp, mosdepth": {
+   "t1": {
+    "wall": 1.1868535610001345,
+    "cpu": 1.176462,
+    "rss": 86.1953125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.188,
+     1.187,
+     1.167,
+     1.188,
+     1.181
+    ]
+   },
+   "t2": {
+    "wall": 0.9712291030000415,
+    "cpu": 1.30769,
+    "rss": 97.29296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.971,
+     0.963,
+     0.96,
+     0.981,
+     0.977
+    ]
+   },
+   "result": "other definition"
+  },
+  "CRAM 3.1, 1-kb windows, depthtrace": {
+   "t1": {
+    "wall": 0.3662964409995766,
+    "cpu": 0.36333899999999997,
+    "rss": 26.01953125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.378,
+     0.377,
+     0.356,
+     0.357,
+     0.366
+    ]
+   },
+   "t2": {
+    "wall": 0.20553110199944058,
+    "cpu": 0.381063,
+    "rss": 43.4921875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.217,
+     0.215,
+     0.206,
+     0.196,
+     0.203
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.1, 1-kb windows, pandepth": {
+   "t1": {
+    "wall": 0.7260052550000182,
+    "cpu": 0.721362,
+    "rss": 127.7734375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.747,
+     0.726,
+     0.726,
+     0.713,
+     0.755
+    ]
+   },
+   "t2": {
+    "wall": 0.5598726280004485,
+    "cpu": 0.808105,
+    "rss": 153.5390625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.555,
+     0.567,
+     0.56,
+     0.564,
+     0.543
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.1, 1-kb windows, mates once, depthtrace": {
+   "t1": {
+    "wall": 0.8279113369999322,
+    "cpu": 0.827887,
+    "rss": 31.0234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.806,
+     0.837,
+     0.826,
+     0.851,
+     0.828
+    ]
+   },
+   "t2": {
+    "wall": 0.45029354199959926,
+    "cpu": 0.8552869999999999,
+    "rss": 56.45703125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.451,
+     0.451,
+     0.45,
+     0.433,
+     0.45
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.1, 1-kb windows, mates once, mosdepth": {
+   "t1": {
+    "wall": 1.4645207719995597,
+    "cpu": 1.4547400000000001,
+    "rss": 86.15234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.465,
+     1.462,
+     1.466,
+     1.451,
+     1.496
+    ]
+   },
+   "t2": {
+    "wall": 1.269718243999705,
+    "cpu": 1.5825,
+    "rss": 97.08984375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.233,
+     1.27,
+     1.271,
+     1.256,
+     1.275
+    ]
+   },
+   "result": "other definition"
+  },
+  "CRAM 3.1, every position, text, depthtrace": {
+   "t1": {
+    "wall": 0.9005937849997281,
+    "cpu": 0.7340789999999999,
+    "rss": 58.51953125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.973,
+     0.87,
+     0.849,
+     0.901,
+     0.91
+    ]
+   },
+   "t2": {
+    "wall": 0.5383874240005753,
+    "cpu": 0.761144,
+    "rss": 101.73046875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.538,
+     0.466,
+     0.547,
+     0.563,
+     0.527
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.1, every position, text, samtools": {
+   "t1": {
+    "wall": 1.435625832000369,
+    "cpu": 1.2841520000000002,
+    "rss": 7.0625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.458,
+     1.412,
+     1.425,
+     1.936,
+     1.436
+    ]
+   },
+   "t2": {
+    "wall": 1.313711239999975,
+    "cpu": 1.602197,
+    "rss": 16.5234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.29,
+     1.364,
+     1.264,
+     1.32,
+     1.314
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.1, 500 regions of 300 bp, depthtrace": {
+   "t1": {
+    "wall": 0.27656895499967504,
+    "cpu": 0.27003099999999997,
+    "rss": 31.8515625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.348,
+     0.277,
+     0.266,
+     0.255,
+     0.277
+    ]
+   },
+   "t2": {
+    "wall": 0.1934035700005552,
+    "cpu": 0.317255,
+    "rss": 35.51171875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.193,
+     0.208,
+     0.206,
+     0.187,
+     0.184
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.1, 500 regions of 300 bp, pandepth": {
+   "t1": {
+    "wall": 0.41060447900053987,
+    "cpu": 0.404842,
+    "rss": 123.40234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.431,
+     0.411,
+     0.524,
+     0.4,
+     0.4
+    ]
+   },
+   "t2": {
+    "wall": 0.4369489259997863,
+    "cpu": 0.593072,
+    "rss": 142.32421875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.472,
+     0.445,
+     0.437,
+     0.43,
+     0.417
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.1, 500 regions of 300 bp, mosdepth": {
+   "t1": {
+    "wall": 1.5414378089999445,
+    "cpu": 1.531143,
+    "rss": 86.13671875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.882,
+     1.688,
+     1.469,
+     1.541,
+     1.49
+    ]
+   },
+   "t2": {
+    "wall": 1.4042525559998467,
+    "cpu": 1.7655740000000002,
+    "rss": 97.23046875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.292,
+     1.404,
+     1.465,
+     1.795,
+     1.292
+    ]
+   },
+   "result": "other definition"
+  }
+ },
+ "w10": {
+  "short, 1-kb windows": {
+   "this, t1": {
+    "wall": 1.3938731250000274,
+    "cpu": 1.390929,
+    "rss": 19.9296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.616,
+     1.576,
+     1.394,
+     1.392,
+     1.38,
+     1.442,
+     1.37
+    ]
+   },
+   "this, t2": {
+    "wall": 0.724438511999324,
+    "cpu": 1.418356,
+    "rss": 22.7421875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.733,
+     0.767,
+     0.718,
+     0.699,
+     0.724,
+     0.732,
+     0.692
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.3809792160000143,
+    "cpu": 1.391075,
+    "rss": 28.5859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.455,
+     1.737,
+     1.381,
+     1.365,
+     1.368,
+     1.397,
+     1.355
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.7745934980002858,
+    "cpu": 1.429128,
+    "rss": 42.83203125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.825,
+     0.795,
+     0.768,
+     0.775,
+     0.841,
+     0.77,
+     0.768
+    ]
+   },
+   "same": true
+  },
+  "short, overlap of mates once": {
+   "this, t1": {
+    "wall": 1.425286280000364,
+    "cpu": 1.422534,
+    "rss": 19.57421875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.427,
+     1.425,
+     1.459,
+     1.447,
+     1.425,
+     1.417,
+     1.414
+    ]
+   },
+   "this, t2": {
+    "wall": 0.7379380280008263,
+    "cpu": 1.448223,
+    "rss": 23.43359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.736,
+     0.744,
+     0.813,
+     0.737,
+     0.73,
+     0.789,
+     0.738
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.4194297919993915,
+    "cpu": 1.423323,
+    "rss": 28.60546875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.415,
+     1.416,
+     1.452,
+     1.426,
+     1.423,
+     1.419,
+     1.391
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.8396565590001046,
+    "cpu": 1.525659,
+    "rss": 42.1640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.794,
+     0.827,
+     0.86,
+     0.84,
+     0.745,
+     0.859,
+     0.862
+    ]
+   },
+   "same": true
+  },
+  "short, 500 regions of 300 bp": {
+   "this, t1": {
+    "wall": 0.34603500299999723,
+    "cpu": 0.34520799999999996,
+    "rss": 15.22265625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.345,
+     0.345,
+     0.346,
+     0.346,
+     0.356,
+     0.356,
+     0.346
+    ]
+   },
+   "this, t2": {
+    "wall": 0.18538183400050912,
+    "cpu": 0.35083099999999995,
+    "rss": 17.25,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.182,
+     0.182,
+     0.207,
+     0.185,
+     0.194,
+     0.182,
+     0.193
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.3561703220002528,
+    "cpu": 0.35038199999999997,
+    "rss": 16.59765625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.346,
+     0.355,
+     0.346,
+     0.357,
+     0.367,
+     0.356,
+     0.357
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.20371498999975302,
+    "cpu": 0.370742,
+    "rss": 21.01171875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.194,
+     0.217,
+     0.195,
+     0.204,
+     0.213,
+     0.194,
+     0.224
+    ]
+   },
+   "same": true
+  },
+  "short, one region of 100 kb": {
+   "this, t1": {
+    "wall": 0.015501431000302546,
+    "cpu": 0.015761,
+    "rss": 13.66796875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.016,
+     0.015,
+     0.018,
+     0.014,
+     0.014,
+     0.015,
+     0.016,
+     0.016,
+     0.015,
+     0.016,
+     0.017,
+     0.015,
+     0.016,
+     0.015,
+     0.015,
+     0.015,
+     0.014,
+     0.016,
+     0.017,
+     0.016,
+     0.016,
+     0.015,
+     0.016,
+     0.015,
+     0.017,
+     0.015,
+     0.015,
+     0.025,
+     0.017,
+     0.015,
+     0.015,
+     0.018,
+     0.015,
+     0.017,
+     0.017
+    ]
+   },
+   "this, t2": {
+    "wall": 0.01242751399968256,
+    "cpu": 0.017654999999999997,
+    "rss": 15.63671875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.012,
+     0.014,
+     0.012,
+     0.012,
+     0.012,
+     0.013,
+     0.012,
+     0.012,
+     0.013,
+     0.012,
+     0.013,
+     0.012,
+     0.012,
+     0.012,
+     0.015,
+     0.013,
+     0.013,
+     0.012,
+     0.012,
+     0.013,
+     0.011,
+     0.012,
+     0.011,
+     0.012,
+     0.014,
+     0.013,
+     0.014,
+     0.016,
+     0.012,
+     0.012,
+     0.014,
+     0.015,
+     0.012,
+     0.017,
+     0.016
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.016938673999902676,
+    "cpu": 0.017648999999999998,
+    "rss": 14.12890625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.015,
+     0.02,
+     0.016,
+     0.016,
+     0.017,
+     0.017,
+     0.017,
+     0.016,
+     0.017,
+     0.019,
+     0.017,
+     0.018,
+     0.016,
+     0.015,
+     0.017,
+     0.016,
+     0.015,
+     0.018,
+     0.018,
+     0.019,
+     0.017,
+     0.016,
+     0.031,
+     0.017,
+     0.018,
+     0.016,
+     0.021,
+     0.016,
+     0.017,
+     0.017,
+     0.017,
+     0.017,
+     0.017,
+     0.017,
+     0.031
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.015705718000390334,
+    "cpu": 0.020511,
+    "rss": 15.9609375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.015,
+     0.016,
+     0.016,
+     0.015,
+     0.016,
+     0.015,
+     0.015,
+     0.016,
+     0.017,
+     0.015,
+     0.014,
+     0.014,
+     0.014,
+     0.013,
+     0.017,
+     0.015,
+     0.015,
+     0.016,
+     0.017,
+     0.013,
+     0.018,
+     0.016,
+     0.015,
+     0.017,
+     0.017,
+     0.016,
+     0.019,
+     0.023,
+     0.016,
+     0.016,
+     0.015,
+     0.018,
+     0.016,
+     0.028,
+     0.019
+    ]
+   },
+   "same": true
+  },
+  "short, figure of 20 Mb, SVG": {
+   "this, t1": {
+    "wall": 1.4318924229992263,
+    "cpu": 1.427579,
+    "rss": 16.625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.686,
+     1.43,
+     1.44,
+     1.454,
+     1.432,
+     1.4,
+     1.407
+    ]
+   },
+   "this, t2": {
+    "wall": 0.7357969680006136,
+    "cpu": 1.430622,
+    "rss": 21.0234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.759,
+     0.736,
+     0.746,
+     0.758,
+     0.728,
+     0.736,
+     0.703
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.4232841930006543,
+    "cpu": 1.4308239999999999,
+    "rss": 26.2109375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.495,
+     1.657,
+     1.423,
+     1.421,
+     1.418,
+     1.431,
+     1.377
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.8010500550008146,
+    "cpu": 1.538289,
+    "rss": 40.265625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.855,
+     0.786,
+     0.796,
+     0.854,
+     0.801,
+     0.817,
+     0.742
+    ]
+   },
+   "same": null
+  },
+  "short, two rules": {
+   "this, t1": {
+    "wall": 1.8037110750001375,
+    "cpu": 1.811164,
+    "rss": 53.515625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.649,
+     1.666,
+     1.931,
+     2.009,
+     1.93,
+     1.793,
+     1.804
+    ]
+   },
+   "this, t2": {
+    "wall": 0.96433092100051,
+    "cpu": 1.849723,
+    "rss": 62.19140625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.858,
+     0.986,
+     0.94,
+     0.977,
+     0.951,
+     1.079,
+     0.964
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.7620609320001677,
+    "cpu": 1.769579,
+    "rss": 54.17578125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.671,
+     1.687,
+     1.751,
+     2.484,
+     1.762,
+     1.955,
+     1.792
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 1.0440555320001295,
+    "cpu": 1.9461529999999998,
+    "rss": 69.94140625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.915,
+     0.999,
+     1.053,
+     1.077,
+     1.044,
+     1.02,
+     1.055
+    ]
+   },
+   "same": true
+  },
+  "short, scan of five rules": {
+   "this, t1": {
+    "wall": 1.8939413059997605,
+    "cpu": 1.888773,
+    "rss": 43.078125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.499,
+     1.916,
+     1.876,
+     1.936,
+     1.82,
+     1.773,
+     1.894
+    ]
+   },
+   "this, t2": {
+    "wall": 0.97693349400015,
+    "cpu": 1.919586,
+    "rss": 64.20703125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.977,
+     0.988,
+     1.015,
+     0.944,
+     0.945,
+     0.952,
+     0.981
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.9047493529997155,
+    "cpu": 1.907456,
+    "rss": 57.140625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.98,
+     1.949,
+     1.905,
+     1.886,
+     1.874,
+     1.847,
+     1.966
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 1.0258915650001654,
+    "cpu": 1.972169,
+    "rss": 97.0859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.023,
+     1.1,
+     1.026,
+     0.994,
+     1.008,
+     1.046,
+     1.085
+    ]
+   },
+   "same": true
+  },
+  "short, every position": {
+   "this, t1": {
+    "wall": 2.092352814000151,
+    "cpu": 2.0920989999999997,
+    "rss": 23.68359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.188,
+     2.092,
+     2.309,
+     2.079,
+     2.098,
+     1.934,
+     1.953
+    ]
+   },
+   "this, t2": {
+    "wall": 1.0849298590001126,
+    "cpu": 2.1014019999999998,
+    "rss": 32.36328125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.134,
+     1.148,
+     1.026,
+     1.09,
+     1.058,
+     1.085,
+     1.023
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 2.0284459200001947,
+    "cpu": 2.0378789999999998,
+    "rss": 33.33203125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.683,
+     2.183,
+     2.712,
+     2.004,
+     2.028,
+     1.99,
+     1.985
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 1.092558898999414,
+    "cpu": 2.091577,
+    "rss": 45.83984375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.137,
+     1.083,
+     1.117,
+     1.093,
+     1.155,
+     1.079,
+     1.08
+    ]
+   },
+   "same": true
+  },
+  "short, base quality >= 20": {
+   "this, t1": {
+    "wall": 1.612876674999825,
+    "cpu": 1.61379,
+    "rss": 21.640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.617,
+     1.614,
+     1.608,
+     1.613,
+     1.56,
+     1.591,
+     1.615
+    ]
+   },
+   "this, t2": {
+    "wall": 0.8405510790007611,
+    "cpu": 1.657918,
+    "rss": 25.5859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.855,
+     0.823,
+     0.829,
+     0.832,
+     0.891,
+     0.841,
+     0.857
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.621846615999857,
+    "cpu": 1.626336,
+    "rss": 38.3515625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.639,
+     1.6,
+     1.645,
+     1.602,
+     1.583,
+     1.622,
+     1.628
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.8902412919997005,
+    "cpu": 1.70007,
+    "rss": 58.1953125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.89,
+     0.847,
+     0.88,
+     0.909,
+     0.86,
+     0.957,
+     0.921
+    ]
+   },
+   "same": true
+  },
+  "long, 1-kb windows": {
+   "this, t1": {
+    "wall": 0.7859980560006079,
+    "cpu": 0.7871889999999999,
+    "rss": 23.92578125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.778,
+     0.791,
+     1.008,
+     0.8,
+     0.786,
+     0.775,
+     0.776
+    ]
+   },
+   "this, t2": {
+    "wall": 0.45502557399959187,
+    "cpu": 0.830552,
+    "rss": 27.28125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.448,
+     0.466,
+     0.473,
+     0.451,
+     0.455,
+     0.453,
+     0.46
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.7764894969996021,
+    "cpu": 0.781625,
+    "rss": 30.8203125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.776,
+     0.81,
+     0.782,
+     0.974,
+     0.764,
+     0.746,
+     0.769
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.4772712379999575,
+    "cpu": 0.8589799999999999,
+    "rss": 40.56640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.482,
+     0.509,
+     0.471,
+     0.477,
+     0.45,
+     0.471,
+     0.486
+    ]
+   },
+   "same": true
+  },
+  "long, overlap of mates once": {
+   "this, t1": {
+    "wall": 0.8800667140003497,
+    "cpu": 0.8782679999999999,
+    "rss": 24.26171875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.902,
+     0.857,
+     0.879,
+     0.892,
+     0.882,
+     0.88,
+     0.869
+    ]
+   },
+   "this, t2": {
+    "wall": 0.5230644729999767,
+    "cpu": 0.939929,
+    "rss": 28.828125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.601,
+     0.528,
+     0.483,
+     0.544,
+     0.493,
+     0.49,
+     0.523
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.8687326549998033,
+    "cpu": 0.8700709999999999,
+    "rss": 31.4921875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.87,
+     0.869,
+     0.859,
+     0.847,
+     0.96,
+     0.868,
+     0.87
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.5133290650001072,
+    "cpu": 0.9477249999999999,
+    "rss": 41.61328125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.517,
+     0.539,
+     0.503,
+     0.51,
+     0.513,
+     0.525,
+     0.51
+    ]
+   },
+   "same": true
+  },
+  "long, 500 regions of 300 bp": {
+   "this, t1": {
+    "wall": 0.7860512719998951,
+    "cpu": 0.7835749999999999,
+    "rss": 23.375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.801,
+     0.799,
+     0.765,
+     0.775,
+     0.786,
+     0.754,
+     0.786
+    ]
+   },
+   "this, t2": {
+    "wall": 0.4429974470003799,
+    "cpu": 0.823054,
+    "rss": 28.1484375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.451,
+     0.43,
+     0.426,
+     0.42,
+     0.495,
+     0.452,
+     0.443
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.7666363389998878,
+    "cpu": 0.7685249999999999,
+    "rss": 34.88671875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.799,
+     0.754,
+     0.824,
+     0.745,
+     0.767,
+     0.734,
+     0.78
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.49142541699984577,
+    "cpu": 0.8465569999999999,
+    "rss": 41.71875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.506,
+     0.471,
+     0.494,
+     0.473,
+     0.507,
+     0.491,
+     0.486
+    ]
+   },
+   "same": true
+  },
+  "long, one region of 100 kb": {
+   "this, t1": {
+    "wall": 0.04313119399921561,
+    "cpu": 0.043578,
+    "rss": 15.93359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.043,
+     0.042,
+     0.044,
+     0.04,
+     0.041,
+     0.048,
+     0.044,
+     0.043,
+     0.041,
+     0.041,
+     0.044,
+     0.06,
+     0.043,
+     0.045,
+     0.048,
+     0.045,
+     0.06,
+     0.044,
+     0.045,
+     0.044,
+     0.043,
+     0.042,
+     0.043,
+     0.041,
+     0.045,
+     0.043,
+     0.044,
+     0.045,
+     0.043,
+     0.042,
+     0.043,
+     0.043,
+     0.041,
+     0.047,
+     0.041
+    ]
+   },
+   "this, t2": {
+    "wall": 0.04422862699993857,
+    "cpu": 0.043913,
+    "rss": 15.86328125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.043,
+     0.047,
+     0.043,
+     0.041,
+     0.044,
+     0.042,
+     0.04,
+     0.044,
+     0.071,
+     0.042,
+     0.045,
+     0.045,
+     0.06,
+     0.06,
+     0.044,
+     0.045,
+     0.044,
+     0.061,
+     0.042,
+     0.047,
+     0.046,
+     0.043,
+     0.045,
+     0.043,
+     0.043,
+     0.046,
+     0.046,
+     0.043,
+     0.044,
+     0.043,
+     0.045,
+     0.042,
+     0.047,
+     0.061,
+     0.043
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.060449088000495976,
+    "cpu": 0.05434,
+    "rss": 17.4609375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.06,
+     0.06,
+     0.06,
+     0.06,
+     0.06,
+     0.061,
+     0.06,
+     0.061,
+     0.06,
+     0.06,
+     0.06,
+     0.061,
+     0.06,
+     0.06,
+     0.061,
+     0.061,
+     0.06,
+     0.061,
+     0.06,
+     0.051,
+     0.06,
+     0.06,
+     0.061,
+     0.061,
+     0.06,
+     0.06,
+     0.06,
+     0.091,
+     0.061,
+     0.061,
+     0.061,
+     0.06,
+     0.06,
+     0.06,
+     0.061
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.05057868500080076,
+    "cpu": 0.060299,
+    "rss": 20.8359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.049,
+     0.061,
+     0.048,
+     0.047,
+     0.06,
+     0.06,
+     0.047,
+     0.048,
+     0.071,
+     0.046,
+     0.061,
+     0.048,
+     0.05,
+     0.06,
+     0.061,
+     0.06,
+     0.061,
+     0.051,
+     0.048,
+     0.06,
+     0.06,
+     0.049,
+     0.049,
+     0.045,
+     0.048,
+     0.071,
+     0.06,
+     0.061,
+     0.049,
+     0.06,
+     0.061,
+     0.061,
+     0.049,
+     0.047,
+     0.048
+    ]
+   },
+   "same": true
+  },
+  "long, figure of 10 Mb, SVG": {
+   "this, t1": {
+    "wall": 0.7860064059996148,
+    "cpu": 0.778106,
+    "rss": 24.9375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.787,
+     0.778,
+     0.786,
+     0.786,
+     0.857,
+     0.764,
+     0.771
+    ]
+   },
+   "this, t2": {
+    "wall": 0.45046311399983097,
+    "cpu": 0.823255,
+    "rss": 26.40625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.459,
+     0.45,
+     0.454,
+     0.45,
+     0.45,
+     0.42,
+     0.451
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.7654396480002106,
+    "cpu": 0.767044,
+    "rss": 31.109375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.781,
+     0.778,
+     0.77,
+     0.765,
+     0.755,
+     0.744,
+     0.765
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.4601235319996704,
+    "cpu": 0.8381379999999999,
+    "rss": 40.5859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.482,
+     0.46,
+     0.471,
+     0.47,
+     0.441,
+     0.459,
+     0.449
+    ]
+   },
+   "same": null
+  },
+  "long, two rules": {
+   "this, t1": {
+    "wall": 0.8766550660002395,
+    "cpu": 0.8698849999999999,
+    "rss": 34.63671875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.909,
+     0.86,
+     0.888,
+     0.877,
+     0.867,
+     0.855,
+     0.877
+    ]
+   },
+   "this, t2": {
+    "wall": 0.5002553189997343,
+    "cpu": 0.8930859999999999,
+    "rss": 49.7109375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.491,
+     0.507,
+     0.5,
+     0.521,
+     0.501,
+     0.49,
+     0.5
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.8883021419997021,
+    "cpu": 0.8824669999999999,
+    "rss": 45.265625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.877,
+     0.908,
+     0.888,
+     0.868,
+     0.898,
+     0.856,
+     0.97
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.5261560170001758,
+    "cpu": 0.92412,
+    "rss": 63.12890625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.509,
+     0.536,
+     0.511,
+     0.534,
+     0.596,
+     0.49,
+     0.526
+    ]
+   },
+   "same": true
+  },
+  "long, scan of five rules": {
+   "this, t1": {
+    "wall": 1.623394782000105,
+    "cpu": 1.623796,
+    "rss": 104.34375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.589,
+     1.632,
+     1.654,
+     1.668,
+     1.616,
+     1.605,
+     1.623
+    ]
+   },
+   "this, t2": {
+    "wall": 0.9122509179996996,
+    "cpu": 1.726049,
+    "rss": 194.99609375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.903,
+     0.912,
+     0.985,
+     0.919,
+     0.902,
+     0.905,
+     0.965
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.6250647080005365,
+    "cpu": 1.6296049999999997,
+    "rss": 106.38671875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.578,
+     1.625,
+     1.698,
+     1.603,
+     1.611,
+     1.658,
+     1.646
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.9141997900005663,
+    "cpu": 1.7266890000000001,
+    "rss": 200.5546875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.879,
+     0.928,
+     0.98,
+     0.914,
+     0.913,
+     0.904,
+     0.924
+    ]
+   },
+   "same": true
+  },
+  "long, every position": {
+   "this, t1": {
+    "wall": 1.085716393000439,
+    "cpu": 1.086766,
+    "rss": 29.89453125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.063,
+     1.096,
+     1.108,
+     1.086,
+     1.07,
+     1.142,
+     1.061
+    ]
+   },
+   "this, t2": {
+    "wall": 0.5950035380001282,
+    "cpu": 1.097894,
+    "rss": 43.44921875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.615,
+     0.579,
+     0.597,
+     0.618,
+     0.595,
+     0.583,
+     0.587
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.0839223639995907,
+    "cpu": 1.0826149999999999,
+    "rss": 34.78515625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.082,
+     1.086,
+     1.157,
+     1.093,
+     1.084,
+     1.043,
+     1.084
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.6221401419998074,
+    "cpu": 1.1381400000000002,
+    "rss": 46.6171875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.68,
+     0.627,
+     0.613,
+     0.626,
+     0.622,
+     0.598,
+     0.619
+    ]
+   },
+   "same": true
+  },
+  "long, base quality >= 20": {
+   "this, t1": {
+    "wall": 1.133820783000374,
+    "cpu": 1.132075,
+    "rss": 31.03515625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.134,
+     1.108,
+     1.103,
+     1.113,
+     1.143,
+     1.21,
+     1.146
+    ]
+   },
+   "this, t2": {
+    "wall": 0.6292515760005699,
+    "cpu": 1.202722,
+    "rss": 37.6875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.619,
+     0.657,
+     0.626,
+     0.643,
+     0.629,
+     0.641,
+     0.629
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.1021016629993028,
+    "cpu": 1.107227,
+    "rss": 42.65625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.119,
+     1.093,
+     1.08,
+     1.091,
+     1.108,
+     1.102,
+     1.114
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.6359070109992899,
+    "cpu": 1.166054,
+    "rss": 55.0390625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.617,
+     0.627,
+     0.623,
+     0.638,
+     0.651,
+     0.648,
+     0.636
+    ]
+   },
+   "same": true
+  },
+  "short, binned qualities, 1-kb windows": {
+   "this, t1": {
+    "wall": 0.767850664999969,
+    "cpu": 0.766984,
+    "rss": 18.48828125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.756,
+     0.754,
+     0.779,
+     0.787,
+     0.757,
+     0.777,
+     0.768
+    ]
+   },
+   "this, t2": {
+    "wall": 0.4004452620001757,
+    "cpu": 0.782079,
+    "rss": 22.7265625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.4,
+     0.434,
+     0.397,
+     0.388,
+     0.4,
+     0.493,
+     0.413
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.7678855840003962,
+    "cpu": 0.769481,
+    "rss": 28.890625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.76,
+     0.768,
+     0.776,
+     0.77,
+     0.767,
+     0.765,
+     0.787
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.43082685100034723,
+    "cpu": 0.799413,
+    "rss": 45.63671875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.44,
+     0.441,
+     0.43,
+     0.429,
+     0.431,
+     0.424,
+     0.434
+    ]
+   },
+   "same": true
+  },
+  "short, binned qualities, overlap of mates once": {
+   "this, t1": {
+    "wall": 0.8361956029993962,
+    "cpu": 0.83357,
+    "rss": 18.64453125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.849,
+     0.898,
+     0.827,
+     0.847,
+     0.836,
+     0.817,
+     0.816
+    ]
+   },
+   "this, t2": {
+    "wall": 0.44054233800034126,
+    "cpu": 0.85182,
+    "rss": 23.25,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.441,
+     0.441,
+     0.429,
+     0.451,
+     0.445,
+     0.429,
+     0.421
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.8369187230000534,
+    "cpu": 0.8388599999999999,
+    "rss": 28.984375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.857,
+     0.877,
+     0.837,
+     0.86,
+     0.826,
+     0.814,
+     0.815
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.4502694880002309,
+    "cpu": 0.845398,
+    "rss": 46.6640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.471,
+     0.462,
+     0.461,
+     0.45,
+     0.449,
+     0.45,
+     0.449
+    ]
+   },
+   "same": true
+  },
+  "short, binned qualities, 500 regions of 300 bp": {
+   "this, t1": {
+    "wall": 0.2029341219995331,
+    "cpu": 0.19586199999999998,
+    "rss": 15.33203125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.193,
+     0.203,
+     0.203,
+     0.203,
+     0.194,
+     0.193,
+     0.203
+    ]
+   },
+   "this, t2": {
+    "wall": 0.11129771300056746,
+    "cpu": 0.19877699999999998,
+    "rss": 17.4296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.122,
+     0.111,
+     0.111,
+     0.111,
+     0.112,
+     0.111,
+     0.111
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.2038099109995528,
+    "cpu": 0.20097199999999998,
+    "rss": 14.7265625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.245,
+     0.203,
+     0.203,
+     0.204,
+     0.213,
+     0.205,
+     0.204
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.12211533300069277,
+    "cpu": 0.206478,
+    "rss": 18.75,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.123,
+     0.114,
+     0.121,
+     0.122,
+     0.122,
+     0.125,
+     0.114
+    ]
+   },
+   "same": true
+  },
+  "short, binned qualities, one region of 100 kb": {
+   "this, t1": {
+    "wall": 0.011024499999621185,
+    "cpu": 0.01119,
+    "rss": 13.6328125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.011,
+     0.012,
+     0.012,
+     0.011,
+     0.01,
+     0.01,
+     0.013,
+     0.011,
+     0.01,
+     0.011,
+     0.011,
+     0.01,
+     0.01,
+     0.011,
+     0.012,
+     0.011,
+     0.011,
+     0.01,
+     0.011,
+     0.01,
+     0.011,
+     0.011,
+     0.012,
+     0.011,
+     0.012,
+     0.012,
+     0.011,
+     0.011,
+     0.011,
+     0.012,
+     0.01,
+     0.01,
+     0.011,
+     0.011,
+     0.011
+    ]
+   },
+   "this, t2": {
+    "wall": 0.008637335999992501,
+    "cpu": 0.012039999999999999,
+    "rss": 15.62109375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.009,
+     0.008,
+     0.009,
+     0.009,
+     0.008,
+     0.008,
+     0.009,
+     0.008,
+     0.009,
+     0.008,
+     0.008,
+     0.008,
+     0.008,
+     0.008,
+     0.008,
+     0.009,
+     0.009,
+     0.009,
+     0.009,
+     0.01,
+     0.009,
+     0.009,
+     0.009,
+     0.009,
+     0.008,
+     0.008,
+     0.009,
+     0.009,
+     0.008,
+     0.009,
+     0.009,
+     0.009,
+     0.008,
+     0.008,
+     0.009
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.011597637000704708,
+    "cpu": 0.01236,
+    "rss": 13.33203125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.012,
+     0.011,
+     0.013,
+     0.012,
+     0.011,
+     0.011,
+     0.012,
+     0.011,
+     0.011,
+     0.011,
+     0.011,
+     0.011,
+     0.013,
+     0.012,
+     0.012,
+     0.013,
+     0.013,
+     0.011,
+     0.013,
+     0.014,
+     0.015,
+     0.012,
+     0.016,
+     0.011,
+     0.012,
+     0.013,
+     0.013,
+     0.011,
+     0.013,
+     0.011,
+     0.012,
+     0.012,
+     0.011,
+     0.011,
+     0.011
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.01112246899992897,
+    "cpu": 0.014394,
+    "rss": 13.71875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.011,
+     0.012,
+     0.011,
+     0.01,
+     0.01,
+     0.01,
+     0.011,
+     0.011,
+     0.012,
+     0.011,
+     0.011,
+     0.012,
+     0.012,
+     0.012,
+     0.011,
+     0.01,
+     0.01,
+     0.011,
+     0.013,
+     0.013,
+     0.013,
+     0.013,
+     0.012,
+     0.017,
+     0.01,
+     0.011,
+     0.01,
+     0.01,
+     0.01,
+     0.01,
+     0.014,
+     0.01,
+     0.012,
+     0.01,
+     0.012
+    ]
+   },
+   "same": true
+  },
+  "short, binned qualities, figure of 20 Mb, SVG": {
+   "this, t1": {
+    "wall": 0.80021398900044,
+    "cpu": 0.800188,
+    "rss": 16.46875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.786,
+     0.766,
+     0.766,
+     0.81,
+     0.8,
+     0.811,
+     0.839
+    ]
+   },
+   "this, t2": {
+    "wall": 0.4166221779996704,
+    "cpu": 0.803445,
+    "rss": 20.80078125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.409,
+     0.388,
+     0.412,
+     0.417,
+     0.422,
+     0.454,
+     0.42
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.7861859079994247,
+    "cpu": 0.781852,
+    "rss": 28.01171875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.776,
+     0.765,
+     0.786,
+     0.82,
+     0.85,
+     0.819,
+     0.785
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.43981125299978885,
+    "cpu": 0.842809,
+    "rss": 45.1015625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.43,
+     0.431,
+     0.44,
+     0.455,
+     0.465,
+     0.456,
+     0.429
+    ]
+   },
+   "same": null
+  },
+  "short, binned qualities, two rules": {
+   "this, t1": {
+    "wall": 1.0520334880002338,
+    "cpu": 1.045269,
+    "rss": 53.36328125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.023,
+     1.044,
+     1.052,
+     1.032,
+     1.078,
+     1.066,
+     1.076
+    ]
+   },
+   "this, t2": {
+    "wall": 0.5767767749994164,
+    "cpu": 1.098117,
+    "rss": 62.71484375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.567,
+     0.579,
+     0.563,
+     0.562,
+     0.639,
+     0.588,
+     0.577
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.0349456280000595,
+    "cpu": 1.0319479999999999,
+    "rss": 51.7578125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.005,
+     1.047,
+     1.025,
+     1.031,
+     1.046,
+     1.076,
+     1.035
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.5762143929996455,
+    "cpu": 1.085213,
+    "rss": 68.953125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.567,
+     0.598,
+     0.567,
+     0.573,
+     0.681,
+     0.576,
+     0.617
+    ]
+   },
+   "same": true
+  },
+  "short, binned qualities, scan of five rules": {
+   "this, t1": {
+    "wall": 1.1972158670005228,
+    "cpu": 1.200413,
+    "rss": 42.95703125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.434,
+     1.21,
+     1.177,
+     1.207,
+     1.197,
+     1.178,
+     1.174
+    ]
+   },
+   "this, t2": {
+    "wall": 0.6294497500002763,
+    "cpu": 1.2249599999999998,
+    "rss": 65.1484375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.688,
+     0.615,
+     0.627,
+     0.659,
+     0.627,
+     0.629,
+     0.665
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.2485421139999744,
+    "cpu": 1.2540129999999998,
+    "rss": 55.9453125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.29,
+     1.239,
+     1.249,
+     1.272,
+     1.239,
+     1.224,
+     1.258
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.6579072220001763,
+    "cpu": 1.270063,
+    "rss": 95.58984375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.679,
+     0.657,
+     0.669,
+     0.657,
+     0.658,
+     0.752,
+     0.647
+    ]
+   },
+   "same": true
+  },
+  "short, binned qualities, every position": {
+   "this, t1": {
+    "wall": 1.3824703540003611,
+    "cpu": 1.376987,
+    "rss": 23.83984375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.361,
+     1.426,
+     1.364,
+     1.372,
+     1.403,
+     1.382,
+     1.553
+    ]
+   },
+   "this, t2": {
+    "wall": 0.704333308999594,
+    "cpu": 1.370838,
+    "rss": 32.4609375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.727,
+     0.697,
+     0.696,
+     0.69,
+     0.708,
+     0.704,
+     0.708
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.3813137759998426,
+    "cpu": 1.3772069999999998,
+    "rss": 29.21484375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.357,
+     1.361,
+     1.381,
+     1.38,
+     1.382,
+     1.402,
+     1.39
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.75889701899996,
+    "cpu": 1.4166109999999998,
+    "rss": 48.69140625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.76,
+     0.854,
+     0.757,
+     0.736,
+     0.759,
+     0.767,
+     0.737
+    ]
+   },
+   "same": true
+  },
+  "short, binned qualities, base quality >= 20": {
+   "this, t1": {
+    "wall": 1.0443353179998667,
+    "cpu": 1.039677,
+    "rss": 22.30859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.012,
+     1.011,
+     1.166,
+     1.044,
+     1.046,
+     1.024,
+     1.129
+    ]
+   },
+   "this, t2": {
+    "wall": 0.5334457830003885,
+    "cpu": 1.0323309999999999,
+    "rss": 25.36328125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.533,
+     0.531,
+     0.605,
+     0.514,
+     0.524,
+     0.557,
+     0.677
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.0138064769998891,
+    "cpu": 1.01358,
+    "rss": 40.59765625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.029,
+     1.014,
+     1.024,
+     1.015,
+     1.002,
+     1.013,
+     1.006
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.5618709599993963,
+    "cpu": 1.051599,
+    "rss": 64.18359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.553,
+     0.562,
+     0.596,
+     0.551,
+     0.601,
+     0.565,
+     0.545
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.0, 1-kb windows": {
+   "this, t1": {
+    "wall": 0.3985278840000319,
+    "cpu": 0.39170499999999997,
+    "rss": 26.15234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.399,
+     0.42,
+     0.379,
+     0.398,
+     0.42,
+     0.399,
+     0.389
+    ]
+   },
+   "this, t2": {
+    "wall": 0.21585589500045899,
+    "cpu": 0.40918999999999994,
+    "rss": 44.015625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.213,
+     0.207,
+     0.246,
+     0.216,
+     0.235,
+     0.215,
+     0.238
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.44016997899962007,
+    "cpu": 0.432778,
+    "rss": 46.23828125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.42,
+     0.419,
+     0.43,
+     0.45,
+     0.44,
+     0.482,
+     0.441
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.2470601519999036,
+    "cpu": 0.466084,
+    "rss": 56.890625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.257,
+     0.244,
+     0.237,
+     0.258,
+     0.246,
+     0.247,
+     0.289
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.0, overlap of mates once": {
+   "this, t1": {
+    "wall": 0.6863768799994432,
+    "cpu": 0.6825669999999999,
+    "rss": 25.44921875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.699,
+     0.677,
+     0.687,
+     0.676,
+     0.695,
+     0.674,
+     0.686
+    ]
+   },
+   "this, t2": {
+    "wall": 0.3816106360000049,
+    "cpu": 0.716503,
+    "rss": 46.078125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.382,
+     0.381,
+     0.403,
+     0.382,
+     0.373,
+     0.37,
+     0.461
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.7172422520006876,
+    "cpu": 0.709333,
+    "rss": 44.359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.706,
+     0.696,
+     0.696,
+     0.717,
+     0.871,
+     0.727,
+     0.726
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.40329604799990193,
+    "cpu": 0.7457159999999999,
+    "rss": 60.390625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.407,
+     0.403,
+     0.402,
+     0.403,
+     0.503,
+     0.402,
+     0.443
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.0, 500 regions of 300 bp": {
+   "this, t1": {
+    "wall": 0.2860897290001958,
+    "cpu": 0.28148199999999995,
+    "rss": 31.875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.298,
+     0.286,
+     0.287,
+     0.286,
+     0.286,
+     0.327,
+     0.275
+    ]
+   },
+   "this, t2": {
+    "wall": 0.1950394369996502,
+    "cpu": 0.317679,
+    "rss": 36.79296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.187,
+     0.184,
+     0.185,
+     0.197,
+     0.203,
+     0.195,
+     0.199
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.336842777000129,
+    "cpu": 0.329057,
+    "rss": 32.53125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.339,
+     0.327,
+     0.327,
+     0.326,
+     0.42,
+     0.338,
+     0.337
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.2163936780007134,
+    "cpu": 0.370361,
+    "rss": 39.30859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.213,
+     0.215,
+     0.216,
+     0.235,
+     0.237,
+     0.247,
+     0.215
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.0, one region of 100 kb": {
+   "this, t1": {
+    "wall": 0.010967885000354727,
+    "cpu": 0.011491,
+    "rss": 15.8828125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.011,
+     0.011,
+     0.01,
+     0.01,
+     0.011,
+     0.011,
+     0.01,
+     0.011,
+     0.012,
+     0.012,
+     0.013,
+     0.012,
+     0.012,
+     0.011,
+     0.011,
+     0.011,
+     0.012,
+     0.01,
+     0.012,
+     0.012,
+     0.011,
+     0.011,
+     0.014,
+     0.01,
+     0.011,
+     0.014,
+     0.011,
+     0.01,
+     0.011,
+     0.011,
+     0.011,
+     0.012,
+     0.012,
+     0.011,
+     0.011
+    ]
+   },
+   "this, t2": {
+    "wall": 0.011333086999911757,
+    "cpu": 0.014702,
+    "rss": 18.3125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.011,
+     0.009,
+     0.012,
+     0.011,
+     0.011,
+     0.01,
+     0.012,
+     0.013,
+     0.013,
+     0.01,
+     0.014,
+     0.011,
+     0.011,
+     0.012,
+     0.011,
+     0.013,
+     0.01,
+     0.011,
+     0.012,
+     0.013,
+     0.012,
+     0.011,
+     0.012,
+     0.012,
+     0.011,
+     0.011,
+     0.012,
+     0.011,
+     0.013,
+     0.014,
+     0.012,
+     0.011,
+     0.01,
+     0.01,
+     0.01
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.011374478000107047,
+    "cpu": 0.01163,
+    "rss": 13.99609375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.011,
+     0.01,
+     0.009,
+     0.013,
+     0.01,
+     0.011,
+     0.01,
+     0.013,
+     0.012,
+     0.012,
+     0.013,
+     0.012,
+     0.01,
+     0.012,
+     0.013,
+     0.014,
+     0.009,
+     0.015,
+     0.011,
+     0.012,
+     0.012,
+     0.011,
+     0.011,
+     0.01,
+     0.011,
+     0.011,
+     0.012,
+     0.009,
+     0.012,
+     0.012,
+     0.011,
+     0.016,
+     0.01,
+     0.011,
+     0.011
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.012378151000120852,
+    "cpu": 0.015502,
+    "rss": 16.8125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.013,
+     0.012,
+     0.012,
+     0.012,
+     0.01,
+     0.012,
+     0.012,
+     0.013,
+     0.013,
+     0.017,
+     0.014,
+     0.013,
+     0.011,
+     0.014,
+     0.012,
+     0.013,
+     0.012,
+     0.011,
+     0.012,
+     0.012,
+     0.012,
+     0.013,
+     0.012,
+     0.012,
+     0.012,
+     0.012,
+     0.011,
+     0.011,
+     0.014,
+     0.013,
+     0.014,
+     0.012,
+     0.011,
+     0.013,
+     0.011
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.0, figure of 20 Mb, SVG": {
+   "this, t1": {
+    "wall": 0.4200069899998198,
+    "cpu": 0.415951,
+    "rss": 25.51171875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.419,
+     0.429,
+     0.43,
+     0.643,
+     0.42,
+     0.41,
+     0.409
+    ]
+   },
+   "this, t2": {
+    "wall": 0.2331551249999393,
+    "cpu": 0.427907,
+    "rss": 41.6875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.245,
+     0.237,
+     0.233,
+     0.23,
+     0.233,
+     0.225,
+     0.227
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.4599711280006886,
+    "cpu": 0.454652,
+    "rss": 43.2421875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.46,
+     0.461,
+     0.451,
+     0.45,
+     0.45,
+     0.469,
+     0.686
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.25754001600034826,
+    "cpu": 0.485122,
+    "rss": 53.44921875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.329,
+     0.257,
+     0.288,
+     0.256,
+     0.258,
+     0.309,
+     0.25
+    ]
+   },
+   "same": null
+  },
+  "CRAM 3.0, two rules": {
+   "this, t1": {
+    "wall": 0.6253233099996578,
+    "cpu": 0.6201059999999999,
+    "rss": 62.09375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.615,
+     0.615,
+     0.616,
+     0.634,
+     0.625,
+     0.698,
+     0.972
+    ]
+   },
+   "this, t2": {
+    "wall": 0.3694927300002746,
+    "cpu": 0.679054,
+    "rss": 90.81640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.36,
+     0.387,
+     0.369,
+     0.372,
+     0.366,
+     0.367,
+     0.376
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.6558428609996554,
+    "cpu": 0.648233,
+    "rss": 73.265625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.644,
+     0.657,
+     0.666,
+     0.656,
+     0.645,
+     0.656,
+     0.633
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.3766130929998326,
+    "cpu": 0.680492,
+    "rss": 87.69921875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.38,
+     0.372,
+     0.37,
+     0.377,
+     0.383,
+     0.38,
+     0.363
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.0, scan of five rules": {
+   "this, t1": {
+    "wall": 1.0908522930003528,
+    "cpu": 1.0883150000000001,
+    "rss": 52.3359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.035,
+     1.033,
+     1.077,
+     1.099,
+     1.131,
+     1.091,
+     1.213
+    ]
+   },
+   "this, t2": {
+    "wall": 0.6118556539995552,
+    "cpu": 1.182887,
+    "rss": 90.40625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.568,
+     0.712,
+     0.598,
+     0.745,
+     0.587,
+     0.632,
+     0.612
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.1619391710000855,
+    "cpu": 1.16299,
+    "rss": 81.25,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.13,
+     1.16,
+     1.235,
+     1.162,
+     1.161,
+     1.213,
+     1.174
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.6722168830001465,
+    "cpu": 1.2635619999999999,
+    "rss": 108.015625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.634,
+     0.672,
+     0.696,
+     0.755,
+     0.661,
+     0.782,
+     0.662
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.0, every position": {
+   "this, t1": {
+    "wall": 1.1218573220003236,
+    "cpu": 1.117364,
+    "rss": 29.80859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.112,
+     1.051,
+     1.044,
+     1.596,
+     1.173,
+     1.122,
+     1.243
+    ]
+   },
+   "this, t2": {
+    "wall": 0.5598543480000444,
+    "cpu": 1.073446,
+    "rss": 47.73828125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.56,
+     0.554,
+     0.683,
+     0.561,
+     0.632,
+     0.532,
+     0.527
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.1265617639992342,
+    "cpu": 1.115,
+    "rss": 58.1484375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.127,
+     1.028,
+     1.609,
+     1.086,
+     1.52,
+     1.491,
+     1.028
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.5878892129994711,
+    "cpu": 1.09708,
+    "rss": 68.64453125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.58,
+     0.598,
+     0.609,
+     0.588,
+     0.594,
+     0.557,
+     0.535
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.0, base quality >= 20": {
+   "this, t1": {
+    "wall": 1.8478633310005534,
+    "cpu": 1.8532129999999998,
+    "rss": 40.23046875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.911,
+     1.788,
+     1.848,
+     2.128,
+     1.837,
+     2.198,
+     1.831
+    ]
+   },
+   "this, t2": {
+    "wall": 1.0119899100000112,
+    "cpu": 1.970215,
+    "rss": 73.59375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.097,
+     0.999,
+     0.988,
+     1.012,
+     1.278,
+     0.992,
+     1.028
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.9647546969999894,
+    "cpu": 1.9612859999999999,
+    "rss": 63.15234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.007,
+     1.941,
+     1.847,
+     2.227,
+     1.965,
+     1.861,
+     1.971
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 1.071261673000663,
+    "cpu": 2.074396,
+    "rss": 99.53125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.071,
+     1.032,
+     1.192,
+     0.993,
+     1.05,
+     1.198,
+     1.187
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.1, 1-kb windows": {
+   "this, t1": {
+    "wall": 0.3693984800001999,
+    "cpu": 0.36628999999999995,
+    "rss": 25.93359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.379,
+     0.358,
+     0.369,
+     0.369,
+     0.379,
+     0.379,
+     0.368
+    ]
+   },
+   "this, t2": {
+    "wall": 0.20671812300042802,
+    "cpu": 0.385685,
+    "rss": 41.6796875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.204,
+     0.216,
+     0.217,
+     0.205,
+     0.206,
+     0.207,
+     0.217
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.40925880200029496,
+    "cpu": 0.404141,
+    "rss": 44.66015625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.409,
+     0.4,
+     0.584,
+     0.4,
+     0.419,
+     0.43,
+     0.399
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.2266238029997112,
+    "cpu": 0.424448,
+    "rss": 55.9140625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.244,
+     0.23,
+     0.226,
+     0.246,
+     0.227,
+     0.227,
+     0.226
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.1, overlap of mates once": {
+   "this, t1": {
+    "wall": 0.8596826960001636,
+    "cpu": 0.856314,
+    "rss": 32.9140625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.85,
+     0.861,
+     0.868,
+     0.879,
+     0.86,
+     0.859,
+     0.86
+    ]
+   },
+   "this, t2": {
+    "wall": 0.47250048000023526,
+    "cpu": 0.898105,
+    "rss": 52.87109375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.491,
+     0.574,
+     0.465,
+     0.451,
+     0.508,
+     0.462,
+     0.473
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.8802722649998032,
+    "cpu": 0.8767919999999999,
+    "rss": 53.60546875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.921,
+     0.859,
+     0.888,
+     0.902,
+     0.88,
+     0.871,
+     0.859
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.48597148999942874,
+    "cpu": 0.911779,
+    "rss": 69.23046875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.492,
+     0.49,
+     0.486,
+     0.484,
+     0.481,
+     0.487,
+     0.473
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.1, 500 regions of 300 bp": {
+   "this, t1": {
+    "wall": 0.25507676800043555,
+    "cpu": 0.252922,
+    "rss": 31.859375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.255,
+     0.266,
+     0.275,
+     0.265,
+     0.255,
+     0.254,
+     0.255
+    ]
+   },
+   "this, t2": {
+    "wall": 0.17269120600030874,
+    "cpu": 0.279121,
+    "rss": 35.69921875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.174,
+     0.167,
+     0.175,
+     0.173,
+     0.173,
+     0.154,
+     0.162
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.3064470290000827,
+    "cpu": 0.3018,
+    "rss": 33.296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.307,
+     0.317,
+     0.305,
+     0.306,
+     0.316,
+     0.305,
+     0.296
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.18705171999954473,
+    "cpu": 0.316816,
+    "rss": 37.4921875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.196,
+     0.214,
+     0.196,
+     0.185,
+     0.183,
+     0.187,
+     0.186
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.1, one region of 100 kb": {
+   "this, t1": {
+    "wall": 0.009570789000463265,
+    "cpu": 0.009764,
+    "rss": 15.34375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.01,
+     0.009,
+     0.008,
+     0.009,
+     0.01,
+     0.01,
+     0.009,
+     0.009,
+     0.015,
+     0.009,
+     0.009,
+     0.009,
+     0.01,
+     0.01,
+     0.01,
+     0.01,
+     0.009,
+     0.009,
+     0.009,
+     0.01,
+     0.01,
+     0.009,
+     0.01,
+     0.011,
+     0.01,
+     0.01,
+     0.009,
+     0.01,
+     0.009,
+     0.009,
+     0.012,
+     0.01,
+     0.009,
+     0.01,
+     0.009
+    ]
+   },
+   "this, t2": {
+    "wall": 0.009682691999842064,
+    "cpu": 0.012386,
+    "rss": 17.484375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.01,
+     0.009,
+     0.008,
+     0.01,
+     0.01,
+     0.01,
+     0.01,
+     0.01,
+     0.009,
+     0.012,
+     0.01,
+     0.009,
+     0.011,
+     0.01,
+     0.01,
+     0.01,
+     0.009,
+     0.01,
+     0.01,
+     0.008,
+     0.009,
+     0.01,
+     0.009,
+     0.008,
+     0.009,
+     0.01,
+     0.008,
+     0.009,
+     0.008,
+     0.01,
+     0.009,
+     0.01,
+     0.009,
+     0.009,
+     0.01
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.009253232000446587,
+    "cpu": 0.009674,
+    "rss": 13.6640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.009,
+     0.009,
+     0.009,
+     0.009,
+     0.009,
+     0.01,
+     0.009,
+     0.01,
+     0.01,
+     0.01,
+     0.01,
+     0.009,
+     0.009,
+     0.01,
+     0.009,
+     0.009,
+     0.009,
+     0.009,
+     0.009,
+     0.01,
+     0.009,
+     0.009,
+     0.009,
+     0.009,
+     0.009,
+     0.011,
+     0.01,
+     0.009,
+     0.009,
+     0.009,
+     0.009,
+     0.01,
+     0.01,
+     0.009,
+     0.01
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.010261249999530264,
+    "cpu": 0.012577,
+    "rss": 15.4140625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.01,
+     0.01,
+     0.009,
+     0.01,
+     0.009,
+     0.011,
+     0.01,
+     0.012,
+     0.011,
+     0.012,
+     0.011,
+     0.011,
+     0.01,
+     0.012,
+     0.01,
+     0.012,
+     0.01,
+     0.01,
+     0.009,
+     0.01,
+     0.011,
+     0.01,
+     0.011,
+     0.011,
+     0.011,
+     0.011,
+     0.01,
+     0.01,
+     0.011,
+     0.01,
+     0.01,
+     0.009,
+     0.01,
+     0.01,
+     0.014
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.1, figure of 20 Mb, SVG": {
+   "this, t1": {
+    "wall": 0.387347597000371,
+    "cpu": 0.379717,
+    "rss": 24.97265625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.377,
+     0.377,
+     0.398,
+     0.377,
+     0.387,
+     0.388,
+     0.388
+    ]
+   },
+   "this, t2": {
+    "wall": 0.215417030000026,
+    "cpu": 0.394721,
+    "rss": 39.70703125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.212,
+     0.213,
+     0.204,
+     0.215,
+     0.216,
+     0.217,
+     0.216
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.42821950599955017,
+    "cpu": 0.42033899999999996,
+    "rss": 42.64453125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.408,
+     0.429,
+     0.418,
+     0.398,
+     0.429,
+     0.428,
+     0.44
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.23762143600015406,
+    "cpu": 0.43682699999999997,
+    "rss": 53.14453125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.246,
+     0.243,
+     0.236,
+     0.234,
+     0.246,
+     0.238,
+     0.236
+    ]
+   },
+   "same": null
+  },
+  "CRAM 3.1, two rules": {
+   "this, t1": {
+    "wall": 0.6026545069998974,
+    "cpu": 0.594996,
+    "rss": 59.24609375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.603,
+     0.603,
+     0.604,
+     0.591,
+     0.603,
+     0.583,
+     0.582
+    ]
+   },
+   "this, t2": {
+    "wall": 0.3510010390000389,
+    "cpu": 0.6421560000000001,
+    "rss": 90.44921875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.351,
+     0.351,
+     0.36,
+     0.35,
+     0.363,
+     0.347,
+     0.34
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 0.6123709149997012,
+    "cpu": 0.605557,
+    "rss": 74.0078125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.613,
+     0.612,
+     0.614,
+     0.613,
+     0.604,
+     0.604,
+     0.602
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.3485737129994959,
+    "cpu": 0.637597,
+    "rss": 93.41796875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.348,
+     0.356,
+     0.35,
+     0.348,
+     0.349,
+     0.336,
+     0.35
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.1, scan of five rules": {
+   "this, t1": {
+    "wall": 1.2277617210002063,
+    "cpu": 1.2252370000000001,
+    "rss": 57.40234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.205,
+     1.24,
+     1.207,
+     1.228,
+     1.227,
+     1.23,
+     1.23
+    ]
+   },
+   "this, t2": {
+    "wall": 0.672163565000119,
+    "cpu": 1.295461,
+    "rss": 100.18359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.648,
+     0.65,
+     0.697,
+     0.672,
+     0.724,
+     0.662,
+     0.689
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.3090942790004192,
+    "cpu": 1.300228,
+    "rss": 90.8046875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.289,
+     1.321,
+     1.495,
+     1.259,
+     1.309,
+     1.82,
+     1.303
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.6903540050006995,
+    "cpu": 1.3302779999999998,
+    "rss": 119.109375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.677,
+     0.69,
+     0.688,
+     0.689,
+     0.702,
+     0.71,
+     0.712
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.1, every position": {
+   "this, t1": {
+    "wall": 1.0588576030004333,
+    "cpu": 1.0519,
+    "rss": 30.46875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.015,
+     1.1,
+     1.449,
+     1.059,
+     1.036,
+     1.037,
+     1.059
+    ]
+   },
+   "this, t2": {
+    "wall": 0.5786931600005119,
+    "cpu": 1.1007989999999999,
+    "rss": 45.94140625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.511,
+     0.636,
+     0.622,
+     0.559,
+     0.535,
+     0.579,
+     0.632
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.0476129870003206,
+    "cpu": 1.042228,
+    "rss": 57.8515625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.005,
+     1.276,
+     1.049,
+     1.305,
+     1.016,
+     1.016,
+     1.048
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.5681804840005498,
+    "cpu": 1.056978,
+    "rss": 70.06640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.532,
+     0.747,
+     0.566,
+     0.572,
+     0.578,
+     0.568,
+     0.555
+    ]
+   },
+   "same": true
+  },
+  "CRAM 3.1, base quality >= 20": {
+   "this, t1": {
+    "wall": 1.2895589649997419,
+    "cpu": 1.26788,
+    "rss": 37.57421875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.254,
+     1.29,
+     1.327,
+     1.631,
+     1.798,
+     1.231,
+     1.221
+    ]
+   },
+   "this, t2": {
+    "wall": 0.6801084709995848,
+    "cpu": 1.29819,
+    "rss": 64.46875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.689,
+     0.68,
+     0.664,
+     0.71,
+     0.679,
+     0.685,
+     0.665
+    ]
+   },
+   "2.5.0, t1": {
+    "wall": 1.4829832149998765,
+    "cpu": 1.477455,
+    "rss": 59.05078125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.363,
+     1.334,
+     1.483,
+     1.551,
+     1.357,
+     1.572,
+     1.547
+    ]
+   },
+   "2.5.0, t2": {
+    "wall": 0.7409990300002391,
+    "cpu": 1.411308,
+    "rss": 95.73828125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.755,
+     0.825,
+     0.741,
+     0.759,
+     0.691,
+     0.736,
+     0.726
+    ]
+   },
+   "same": true
+  }
+ },
+ "memory_by_threads": {
+  "BAM": {
+   "1": {
+    "2.5.0": 28.3,
+    "this": 20.2
+   },
+   "2": {
+    "2.5.0": 46.5,
+    "this": 23.2
+   },
+   "4": {
+    "2.5.0": 62.0,
+    "this": 30.5
+   },
+   "8": {
+    "2.5.0": 86.7,
+    "this": 45.0
+   },
+   "15": {
+    "2.5.0": 89.6,
+    "this": 45.0
+   }
+  },
+  "CRAM 3.1": {
+   "1": {
+    "2.5.0": 46.1,
+    "this": 26.2
+   },
+   "2": {
+    "2.5.0": 57.0,
+    "this": 42.4
+   },
+   "4": {
+    "2.5.0": 80.4,
+    "this": 55.6
+   },
+   "8": {
+    "2.5.0": 111.6,
+    "this": 70.0
+   },
+   "15": {
+    "2.5.0": 111.1,
+    "this": 66.2
+   }
+  },
+  "long": {
+   "1": {
+    "2.5.0": 30.0,
+    "this": 24.8
+   },
+   "2": {
+    "2.5.0": 41.4,
+    "this": 28.8
+   },
+   "4": {
+    "2.5.0": 54.8,
+    "this": 39.6
+   },
+   "8": {
+    "2.5.0": 88.4,
+    "this": 63.5
+   },
+   "15": {
+    "2.5.0": 91.8,
+    "this": 61.9
+   }
+  }
+ }
+}

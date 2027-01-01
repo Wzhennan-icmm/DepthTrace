@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Viewer test of the two-policy comparison (Playwright + Chrome).
 
-usage: test_gui_compare.py BIN DATA   (CHROME=/path/to/chrome to choose the browser)
+usage: test_gui_compare.py BIN SIMDATA_DIR   (CHROME=/path/to/chrome to choose the browser)
 
 Turns comparison on in the viewer, checks the A/B/delta tracks and the
 summary, loads evidence by clicking on the plot and for the whole view,
@@ -21,7 +21,9 @@ CHROME = os.environ.get("CHROME") or shutil.which("google-chrome") or shutil.whi
 subprocess.run(["pkill", "-f", "gui -no-browser -p %d" % PORT]); time.sleep(0.3)
 LOG = os.path.join(TMP, "gui.log")
 log = open(LOG, "w")
-proc = subprocess.Popen([BIN, "gui", "-no-browser", "-p", str(PORT), "-g", D + "genes.gff3", D + "A_bai.bam", D + "S2_cnv.bam"], stdout=log, stderr=subprocess.STDOUT)
+open(os.path.join(TMP, "genes.gff3"), "w").write("chrA\ts\tgene\t595001\t600000\t.\t+\t.\tID=g1;Name=G1\nchrA\ts\tmRNA\t595001\t600000\t.\t+\t.\tID=t1;Parent=g1\n"
+                                          "chrA\ts\texon\t595001\t596000\t.\t+\t.\tParent=t1\n")
+proc = subprocess.Popen([BIN, "gui", "-no-browser", "-p", str(PORT), "-g", os.path.join(TMP, "genes.gff3"), D + "A_bai.bam", D + "B_csi.bam"], stdout=log, stderr=subprocess.STDOUT)
 url = None
 for _ in range(80):
     time.sleep(0.1)
@@ -106,7 +108,7 @@ async def main():
         # replay of the viewer's manifest: every lossless output digest, the same standard as the CLI
         rp = subprocess.run([BIN, "replay", "-manifest", os.path.join(TMP, "man.json"), "-o", os.path.join(TMP, "replay")],
                             capture_output=True, text=True)
-        check(rp.returncode == 0 and len(m["outputs"]) >= 7 and "数值结果  相同" in rp.stderr and "呈现配置  不参与核对" in rp.stderr,
+        check(rp.returncode == 0 and len(m["outputs"]) >= 7 and "输出结果  相同" in rp.stderr and "记录内容  相同" in rp.stderr and "呈现配置  不参与核对" in rp.stderr,
               "replay of the viewer manifest: %d digests, exit %d (%s)" % (len(m["outputs"]), rp.returncode, rp.stderr.strip().splitlines()[-1:]))
         # result bundle (zip) verifies
         async with pg.expect_download() as dl:

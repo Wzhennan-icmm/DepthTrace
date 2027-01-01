@@ -1,0 +1,98 @@
+# Builds the packages once, then installs and runs them on real Linux, macOS
+# (Intel and Apple silicon) and Windows machines, as a user would.
+name: test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.24.x" # programs built with it run on macOS 11 and later
+          cache: false
+      - run: go vet ./...
+      - run: go test ./...
+      - run: packaging/release.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: packages
+          path: |
+            dist/depthtrace-v*.zip
+            dist/depthtrace-v*.tar.gz
+            dist/depthtrace-v*.exe
+            dist/depthtrace-v*-SHA256SUMS.txt
+          if-no-files-found: error
+  arm64: # the assembly for ARM64 on real processors, with its speed
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.24.x"
+          cache: false
+      - run: go test ./...
+      - run: go build -o depthtrace . && ./depthtrace selftest
+  linux:
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with: {name: packages}
+      - run: sha256sum -c depthtrace-v*-SHA256SUMS.txt
+      - run: tar xzf depthtrace-v*-linux.tar.gz && sh depthtrace-v*-linux/install.sh
+      - run: ~/.local/bin/depthtrace version
+      - run: mkdir src && tar xzf depthtrace-v*-src.tar.gz -C src --strip-components=1
+      - run: DEPTHTRACE=~/.local/bin/depthtrace src/examples/run_example.sh
+  macos:
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel] # Apple silicon, Intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with: {name: packages}
+      - run: shasum -a 256 -c depthtrace-v*-SHA256SUMS.txt
+      - name: unpack with the quarantine mark of a download
+        run: |
+          ditto -x -k depthtrace-v*-macOS.zip .
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" depthtrace-v*-macOS/DepthTrace.app
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" depthtrace-v*-macOS/DepthTrace.app/Contents/MacOS/depthtrace
+      - run: codesign --verify --strict --all-architectures --verbose=4 depthtrace-v*-macOS/DepthTrace.app
+      - run: codesign --display --verbose=4 depthtrace-v*-macOS/DepthTrace.app
+      - run: sh depthtrace-v*-macOS/install.sh
+      - run: /Applications/DepthTrace.app/Contents/MacOS/depthtrace version
+      - run: mkdir src && tar xzf depthtrace-v*-src.tar.gz -C src --strip-components=1
+      - run: DEPTHTRACE=/Applications/DepthTrace.app/Contents/MacOS/depthtrace src/examples/run_example.sh
+  windows:
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm] # the latter emulates x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: {shell: bash}
+    steps:
+      - uses: actions/download-artifact@v7
+        with: {name: packages}
+      - run: cp depthtrace-v*-windows-amd64.exe depthtrace.exe
+      - run: ./depthtrace.exe version
+      - run: ./depthtrace.exe selftest
+      - run: mkdir src && tar xzf depthtrace-v*-src.tar.gz -C src --strip-components=1
+      - run: DEPTHTRACE="$PWD/depthtrace.exe" src/examples/run_example.sh

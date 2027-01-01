@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DepthTrace cohort</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#5f5f5f;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.12);--accent:#257de0;--accent-ink:#1757ac;--accent-wash:rgba(37,125,224,.10);--hover:rgba(11,11,11,.05);--low:#d74b30;--enough:#e9eff6;--na:#dcdcdc;--field:#fff;--shadow:0 8px 28px rgba(0,0,0,.14)}
+:root[data-theme=dark]{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#a4a4a4;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.12);--accent:#338ced;--accent-ink:#84b9f3;--accent-wash:rgba(51,140,237,.16);--hover:rgba(255,255,255,.06);--low:#dc6a42;--enough:#232b34;--na:#3a3a3a;--field:#111;--shadow:0 8px 28px rgba(0,0,0,.55)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:13px/1.45 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+button,input,select{font:inherit;color:inherit}
+main{max-width:1500px;margin:0 auto;padding:16px}
+h1{font-size:18px;margin:0 0 2px;font-weight:650}
+h2{font-size:14px;margin:0 0 8px;font-weight:600}
+.sub{color:var(--ink2)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px;margin-top:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.lbl{color:var(--ink2);margin-right:6px}
+.chip{border:1px solid var(--border);background:var(--surface);border-radius:14px;padding:4px 11px;cursor:pointer}
+.chip.on{background:var(--accent-wash);border-color:var(--accent);color:var(--accent-ink)}
+.field{border:1px solid var(--border);background:var(--field);border-radius:6px;padding:4px 8px}
+.btn{border:1px solid var(--border);background:var(--surface);border-radius:6px;padding:4px 10px;cursor:pointer}
+.btn:hover,.chip:hover{background:var(--hover)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input[type=range]{accent-color:var(--accent);vertical-align:middle}
+#mapBox{position:relative;overflow:auto;max-height:70vh;border:1px solid var(--grid);border-radius:6px}
+#map{display:block}
+.legend{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:8px;color:var(--ink2);font-size:12px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:5px}
+.ramp{display:inline-block;width:120px;height:10px;border-radius:2px;vertical-align:-1px;margin:0 6px}
+#tip{position:fixed;pointer-events:none;z-index:9;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:7px 10px;display:none;max-width:380px;font-size:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+.tbl{overflow:auto;max-height:420px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:4px 8px;text-align:left;border-bottom:1px solid var(--grid);white-space:nowrap}
+th{position:sticky;top:0;background:var(--surface);color:var(--ink2);font-weight:500;font-size:12px}
+td.n,th.n{text-align:right}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--hover)}
+tr.sel{background:var(--accent-wash)}
+.bar{display:inline-block;height:8px;border-radius:2px;background:var(--low);vertical-align:0}
+.note{color:var(--ink2);font-size:12px;margin-top:8px}
+code{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--hover);padding:2px 5px;border-radius:4px;user-select:all;overflow-wrap:anywhere;white-space:normal}
+</style>
+</head>
+<body>
+<main>
+  <div class="row" style="justify-content:space-between">
+    <div><h1 id="title"></h1><div class="sub" id="sub"></div></div>
+    <button class="btn" id="theme" type="button"></button>
+  </div>
+  <div class="card row" id="ctl">
+    <div id="batches"></div>
+    <label><span class="lbl" id="lF"></span><input type="range" id="F" min="1" max="100" step="1"> <output id="Fv"></output></label>
+    <label><span class="lbl" id="lSortS"></span><select class="field" id="sortS"></select></label>
+    <label><span class="lbl" id="lSortT"></span><select class="field" id="sortT"></select></label>
+    <label><input type="checkbox" id="onlyLow"> <span id="lOnly"></span></label>
+    <input class="field" id="find" type="search">
+  </div>
+  <div class="card">
+    <h2 id="hMap"></h2>
+    <div id="mapBox"><canvas id="map" tabindex="0"></canvas></div>
+    <div class="legend" id="legend"></div>
+    <div class="note" id="sel"></div>
+  </div>
+  <div class="two">
+    <div class="card"><h2 id="hT"></h2><div class="tbl"><table id="tT"></table></div><div class="note" id="nT"></div></div>
+    <div class="card"><h2 id="hS"></h2><div class="tbl"><table id="tS"></table></div><div class="note" id="nS"></div></div>
+  </div>
+</main>
+<div id="tip" role="status"></div>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+'use strict';
+const D = JSON.parse(document.getElementById('data').textContent);
+const ZH = {
+  title: '样本 × 靶区覆盖', sub: (s, t) => `${s} 个样本，${t} 个靶区 · 低覆盖 = 深度 ≥${D.T}× 的碱基不足设定比例 · 规则：${D.rule}`,
+  batch: '批次', all: '全部', nobatch: '（未分批）', F: `≥${D.T}× 的碱基至少占`, sortS: '样本排序', sortT: '靶区排序',
+  byScore: '异常程度', byName: '名称', byBatch: '批次', byGiven: '给定顺序', byFreq: '低覆盖频率', only: '只看有低覆盖的靶区', find: '查找靶区或基因',
+  map: `每个靶区深度 ≥${D.T}× 的碱基比例`, low: '低覆盖', enough: '达标', na: 'NA：缺少参考序列', freq: '低覆盖样本的比例', nlow: '低覆盖靶区',
+  recur: '重复低覆盖的靶区', outl: '样本（按异常程度）', target: '靶区', gene: '基因', f: '频率', n: '低 / 有数据', med: '中位深度', where: '位置',
+  sample: '样本', score: '得分', zd: '深度 z', zl: '低覆盖 z', zp: '谱形 z', lows: '低覆盖靶区', mean: '平均深度', reach: '达标比例', none: '没有低覆盖的靶区',
+  more: n => `只列前 ${n} 个，全部见 recurrent.tsv`, click: '单击热图或表格中的一行查看该靶区在各样本中的情况，并得到画图命令。', cmd: '画图命令：', light: '浅色', dark: '深色',
+  scoreNote: '得分 = max(|深度 z|, 低覆盖 z, 谱形 z)，z 为相对所选样本的稳健 z 值（中位数与 MAD）；谱形 = 各靶区相对深度偏离群体的程度。', colAgg: k => `每列合并 ${k} 个靶区，显示其中最低的比例`
+};
+const EN = {
+  title: 'Samples × targets', sub: (s, t) => `${s} samples, ${t} targets · low = too few bases reach ${D.T}× · rule: ${D.rule}`,
+  batch: 'Batch', all: 'all', nobatch: '(none)', F: `Bases ≥${D.T}× at least`, sortS: 'Sort samples', sortT: 'Sort targets',
+  byScore: 'outlier score', byName: 'name', byBatch: 'batch', byGiven: 'as given', byFreq: 'low frequency', only: 'only targets that are low somewhere', find: 'find target or gene',
+  map: `Share of each target's bases with depth ≥${D.T}×`, low: 'low', enough: 'sufficient', na: 'NA: reference missing', freq: 'Samples with low coverage', nlow: 'Low targets',
+  recur: 'Recurrently low targets', outl: 'Samples by outlier score', target: 'target', gene: 'genes', f: 'frequency', n: 'low / with data', med: 'median depth', where: 'position',
+  sample: 'sample', score: 'score', zd: 'depth z', zl: 'low z', zp: 'profile z', lows: 'low targets', mean: 'mean depth', reach: 'bases reaching', none: 'no low targets',
+  more: n => `first ${n} listed; all in recurrent.tsv`, click: 'Click the map or a table row to see the target in every sample and get a plot command.', cmd: 'Plot command: ', light: 'light', dark: 'dark',
+  scoreNote: 'score = max(|depth z|, low z, profile z); z are robust z values (median, MAD) over the selected samples; profile = how far the target-to-target pattern is from the cohort.', colAgg: k => `each column joins ${k} targets and shows the lowest share`
+};
+const L = D.lang === 'en' ? EN : ZH;
+const $ = id => document.getElementById(id);
+const bytes = s => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
+const nS = D.samples.length, nT = D.targets.length;
+const mean = new Float32Array(bytes(D.mean)), reach = new Uint32Array(bytes(D.reach)); // NA: 0xffffffff
+const NA = 0xffffffff;
+const hasGenes = D.targets.some(t => t[4] && t[4] !== '-'), hasBatch = D.samples.some(x => x[1]);
+const len = D.targets.map(t => t[3] - t[2]);
+const st = { batches: new Set(), F: Math.round(D.F * 1000) / 10, sortS: 'score', sortT: 'given', only: false, find: '', t: -1, s: -1 };
+const share = (s, t) => reach[s * nT + t] / len[t];
+const isLow = (s, t) => reach[s * nT + t] < st.F / 100 * len[t] - 1e-9;
+const isNA = (s, t) => reach[s * nT + t] === NA;
+const median = v => { if (!v.length) return NaN; const c = Float64Array.from(v).sort(), n = c.length; return n % 2 ? c[n >> 1] : (c[n / 2 - 1] + c[n / 2]) / 2; };
+function robustZ(v) {
+  const ok = v.filter(x => !Number.isNaN(x));
+  if (ok.length < 2) return v.map(() => 0);
+  const m = median(ok), ad = ok.map(x => Math.abs(x - m));
+  let mad = 1.4826 * median(ad);
+  if (mad === 0) mad = 1.2533 * ad.reduce((a, b) => a + b, 0) / ok.length;
+  return v.map(x => mad === 0 || Number.isNaN(x) ? 0 : (x - m) / mad);
+}
+let R; // results for the selected samples
+function compute() {
+  const S = [];
+  for (let s = 0; s < nS; s++) if (!st.batches.size || st.batches.has(D.samples[s][1])) S.push(s);
+  const n = new Int32Array(nT), low = new Int32Array(nT);
+  const smp = S.map(s => {
+    let k = 0, lo = 0; const ms = [];
+    for (let t = 0; t < nT; t++) {
+      if (isNA(s, t)) continue;
+      k++; n[t]++; ms.push(mean[s * nT + t]);
+      if (isLow(s, t)) { lo++; low[t]++; }
+    }
+    return { s, n: k, low: lo, med: median(ms) };
+  });
+  const devs = S.map(() => []), col = [];
+  for (let t = 0; t < nT; t++) {
+    col.length = 0;
+    const who = [];
+    S.forEach((s, i) => { if (!isNA(s, t)) { col.push(Math.log2((mean[s * nT + t] + 0.5) / (smp[i].med + 0.5))); who.push(i); } });
+    if (col.length < 2) continue;
+    const m = median(col);
+    who.forEach((i, k) => devs[i].push(Math.abs(col[k] - m)));
+  }
+  const zd = robustZ(smp.map(x => x.n ? Math.log2(x.med + 0.5) : NaN)), zl = robustZ(smp.map(x => x.n ? x.low / x.n : NaN)), zp = robustZ(devs.map(d => median(d)));
+  smp.forEach((x, i) => { x.zd = zd[i]; x.zl = zl[i]; x.zp = zp[i]; x.score = x.n ? Math.max(Math.abs(zd[i]), zl[i], zp[i]) : NaN; });
+  R = { S, n, low, smp };
+  const cmpN = (a, b) => D.samples[a.s][0] < D.samples[b.s][0] ? -1 : 1;
+  const byScore = (a, b) => (b.n > 0) - (a.n > 0) || (a.n ? b.score - a.score : 0) || cmpN(a, b);
+  R.ranked = [...smp].sort(byScore);
+  R.rows = st.sortS === 'score' ? R.ranked : [...smp].sort(st.sortS === 'name' ? cmpN : (a, b) => D.samples[a.s][1] < D.samples[b.s][1] ? -1 : D.samples[a.s][1] > D.samples[b.s][1] ? 1 : byScore(a, b));
+  const q = st.find.trim().toLowerCase();
+  let T = [];
+  for (let t = 0; t < nT; t++) if ((!st.only || low[t]) && (!q || (tname(t) + ' ' + D.targets[t][4]).toLowerCase().includes(q))) T.push(t);
+  const freq = (a, b) => low[b] * n[a] - low[a] * n[b] || low[b] - low[a] || a - b;
+  R.recur = T.filter(t => low[t]).sort(freq);
+  if (st.sortT === 'freq') T.sort(freq);
+  R.T = T;
+}
+const tname = t => D.targets[t][0] || `${D.targets[t][1]}:${D.targets[t][2] + 1}-${D.targets[t][3]}`;
+const locus = t => `${D.targets[t][1]}:${D.targets[t][2] + 1}-${D.targets[t][3]}`;
+const fx = (v, d) => Number.isNaN(v) ? 'NA' : v.toFixed(d);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+// what is missing below the limit is shaded, the rest is one pale colour (as in heatmap.svg)
+const RAMP = { light: ['#6e1414', '#a82a20', '#d74b30', '#ee7a50', '#f7ab86', '#fbd9c5'], dark: ['#fcd3bf', '#f29a76', '#dc6a42', '#b04c2c', '#7d3a25', '#4a2a1f'] };
+const theme = () => document.documentElement.dataset.theme || 'light';
+function ramp(f) { // 0: nothing reaches the depth; 1: just below the limit
+  const c = RAMP[theme()], x = Math.max(0, Math.min(1, f)) * (c.length - 1), i = Math.min(c.length - 2, Math.floor(x)), k = x - i;
+  const p = h => [1, 3, 5].map(j => parseInt(h.slice(j, j + 2), 16));
+  const a = p(c[i]), b = p(c[i + 1]);
+  return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(',')})`;
+}
+const FONT = 'system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+function fit(c, t, w) { if (c.measureText(t).width <= w) return t; while (t.length > 1 && c.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; }
+let G = null;
+function draw() {
+  const box = $('mapBox'), cv = $('map'), dpr = window.devicePixelRatio || 1, c = cv.getContext('2d');
+  const nR = R.rows.length, right = 104, hF = 44, top = 24 + hF + 12;
+  c.font = '11px ' + FONT;
+  const names = R.rows.map(x => D.samples[x.s][0]);
+  const X0 = Math.min(190, Math.max(46, ...names.map(n => c.measureText(n).width + 18)));
+  const avail = box.clientWidth - 2 - X0 - right;
+  const cols = Math.max(1, R.T.length), K = Math.max(1, Math.ceil(cols / Math.max(avail, 50)));
+  const nc = Math.ceil(cols / K), cw = Math.min(46, Math.max(1, avail / nc)), rh = nR > 150 ? 6 : nR > 60 ? 11 : 20;
+  const gap = cw > 4 ? 1 : 0, gapY = rh > 6 ? 1 : 0, X1 = X0 + nc * cw;
+  const labels = K === 1 && cw >= 13 ? R.T.map(t => fit(c, tname(t), 96)) : []; // names of the targets below
+  const hL = labels.length ? Math.max(...labels.map(t => c.measureText(t).width)) + 12 : 0;
+  const W = Math.max(box.clientWidth - 2, X1 + right), H = top + nR * rh + hL + 8;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  c.scale(dpr, dpr);
+  const ink = css('--ink'), ink2 = css('--ink2'), low = css('--low'), na = css('--na'), enough = css('--enough'), grid = css('--grid'), axis = css('--axis');
+  c.fillStyle = css('--surface'); c.fillRect(0, 0, W, H);
+  c.font = '11px ' + FONT; c.textBaseline = 'middle';
+  // how often every target is low
+  const yF = 24;
+  c.fillStyle = ink2; c.textAlign = 'left'; c.fillText(L.freq, X0, 10);
+  c.textAlign = 'right';
+  for (const v of [0, 0.5, 1]) { const y = Math.round(yF + hF * (1 - v)); c.fillStyle = v ? grid : axis; c.fillRect(X0, y, X1 - X0, 1); c.fillStyle = ink2; c.fillText(100 * v + '%', X0 - 7, y); }
+  const bw = Math.min(cw - gap, 24);
+  c.fillStyle = low;
+  for (let i = 0; i < nc && R.T.length; i++) {
+    let f = 0;
+    for (let k = i * K; k < Math.min(cols, (i + 1) * K); k++) { const t = R.T[k]; if (R.n[t]) f = Math.max(f, R.low[t] / R.n[t]); }
+    if (f > 0) c.fillRect(X0 + i * cw + (cw - gap - bw) / 2, yF + hF * (1 - f), Math.max(bw, 0.75), hF * f);
+  }
+  c.fillStyle = ink2; c.textAlign = 'left'; c.fillText(L.nlow, X1 + 12, top - 9);
+  const most = Math.max(1, ...R.rows.map(x => x.low)), lim = st.F / 100;
+  R.rows.forEach((x, r) => {
+    const y = top + r * rh, h = rh - gapY;
+    if (rh > 10) { c.fillStyle = x.s === st.s ? css('--accent-ink') : ink; c.textAlign = 'right'; c.fillText(fit(c, names[r], X0 - 16), X0 - 8, y + h / 2); }
+    for (let i = 0; i < nc && R.T.length; i++) {
+      let v = 2, lo = false;
+      for (let k = i * K; k < Math.min(cols, (i + 1) * K); k++) { const t = R.T[k]; if (!isNA(x.s, t)) { const f = share(x.s, t); if (f < v) v = f; lo = lo || isLow(x.s, t); } }
+      const xx = X0 + i * cw, w = Math.max(cw - gap, 0.75);
+      c.fillStyle = v === 2 ? na : lo ? ramp(v / lim) : enough; c.fillRect(xx, y, w, h);
+      if (v === 2 && cw > 7 && rh > 10) { c.strokeStyle = ink2; c.lineWidth = 1; c.beginPath(); c.moveTo(xx + w / 2 - 3, y + h / 2 + 3); c.lineTo(xx + w / 2 + 3, y + h / 2 - 3); c.stroke(); }
+    }
+    const b = x.low ? Math.max(1, 48 * x.low / most) : 0, bh = Math.min(h, 9);
+    if (b) { c.fillStyle = low; c.fillRect(X1 + 12, y + (h - bh) / 2, b, bh); }
+    if (rh > 10) { c.fillStyle = ink2; c.textAlign = 'left'; c.fillText(String(x.low), X1 + 12 + b + (b ? 5 : 0), y + h / 2); }
+  });
+  c.fillStyle = ink2; c.textAlign = 'right';
+  labels.forEach((t, i) => { c.save(); c.translate(X0 + (i + 0.5) * cw - gap / 2, top + nR * rh + 6); c.rotate(-Math.PI / 2); c.fillText(t, 0, 0); c.restore(); });
+  const at = R.T.indexOf(st.t);
+  if (at >= 0) { c.strokeStyle = css('--accent'); c.lineWidth = 2; c.strokeRect(X0 + Math.floor(at / K) * cw - 1, yF - 3, Math.max(cw + 1, 3), top - yF + 3 + nR * rh); }
+  G = { X0, top, cw, rh, K, nc };
+  $('legend').innerHTML = '';
+  const add = (html) => { const s = document.createElement('span'); s.innerHTML = html; $('legend').append(s); };
+  add(`0%<span class="ramp" style="background:linear-gradient(90deg,${RAMP[theme()].join(',')})"></span>${st.F}% ${L.low}`);
+  add(`<span class="sw" style="background:${enough}"></span>${L.enough}`); add(`<span class="sw" style="background:${na}"></span>${L.na}`);
+  if (K > 1) add(L.colAgg(K));
+}
+function cellAt(e) {
+  if (!G || !R.T.length) return null;
+  const b = $('map').getBoundingClientRect(), i = Math.floor((e.clientX - b.left - G.X0) / G.cw), r = Math.floor((e.clientY - b.top - G.top) / G.rh);
+  if (i < 0 || i >= G.nc || r >= R.rows.length) return null;
+  let t = R.T[i * G.K];
+  if (r >= 0) for (let k = i * G.K; k < Math.min(R.T.length, (i + 1) * G.K); k++) { const u = R.T[k], s = R.rows[r].s; if (isNA(s, t) || (!isNA(s, u) && share(s, u) < share(s, t))) t = u; }
+  return { t, s: r >= 0 ? R.rows[r].s : -1 };
+}
+function table(el, head, rows, onRow, sel) {
+  el.textContent = '';
+  const tr = el.createTHead().insertRow();
+  head.forEach(([h, n]) => { const th = document.createElement('th'); th.textContent = h; if (n) th.className = 'n'; tr.append(th); });
+  const tb = el.createTBody();
+  rows.forEach(r => {
+    const x = tb.insertRow(); x.tabIndex = 0;
+    if (r.key === sel) x.className = 'sel';
+    r.cells.forEach((v, i) => { const c = x.insertCell(); if (head[i][1]) c.className = 'n'; if (v && v.bar !== undefined) { const b = document.createElement('span'); b.className = 'bar'; b.style.width = Math.round(v.bar * 60) + 'px'; c.append(b, ' ' + v.text); } else c.textContent = v; });
+    x.onclick = () => onRow(r.key); x.onkeydown = e => { if (e.key === 'Enter') onRow(r.key); };
+  });
+}
+function selInfo() {
+  const el = $('sel'); el.textContent = '';
+  if (st.t < 0) { el.textContent = L.click; return; }
+  const t = st.t, g = D.targets[t][4];
+  const parts = R.rows.map(x => isNA(x.s, t) ? `${D.samples[x.s][0]} NA` : `${D.samples[x.s][0]} ${fx(mean[x.s * nT + t], 1)}× (${fx(100 * share(x.s, t), 1)}%${isLow(x.s, t) ? ', ' + L.low : ''})`);
+  const p = document.createElement('div');
+  p.textContent = `${tname(t)}${g && g !== '-' ? ' · ' + g : ''} · ${locus(t)} · ${L.f} ${R.low[t]}/${R.n[t]} — ` + parts.slice(0, 40).join('；') + (parts.length > 40 ? ' …' : '');
+  const q = document.createElement('div'); q.style.marginTop = '6px'; q.append(L.cmd);
+  const c = document.createElement('code');
+  const who = st.s >= 0 ? [st.s] : R.rows.filter(x => !isNA(x.s, t)).slice(0, 4).map(x => x.s);
+  const quote = s => /^[\w.\/:=@%+,-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'";
+  const pad = Math.max(100, Math.round(len[t] * 0.2));
+  c.textContent = `depthtrace plot ${who.map(s => '-i ' + quote(D.samples[s][2])).join(' ')} -R ${D.targets[t][1]}:${Math.max(1, D.targets[t][2] + 1 - pad)}-${D.targets[t][3] + pad} -o target.svg`;
+  q.append(c); el.append(p, q);
+}
+function render() {
+  compute();
+  $('Fv').textContent = st.F + '%';
+  draw(); selInfo();
+  const many = 300;
+  table($('tT'), [[L.target], ...(hasGenes ? [[L.gene]] : []), [L.where], [L.n, 1], [L.f, 1]], R.recur.slice(0, many).map(t => ({ key: t, cells: [tname(t), ...(hasGenes ? [D.targets[t][4]] : []), locus(t), `${R.low[t]}/${R.n[t]}`, { bar: R.low[t] / R.n[t], text: fx(100 * R.low[t] / R.n[t], 1) + '%' }] })), t => { st.t = t; st.s = -1; render(); }, st.t);
+  $('nT').textContent = !R.recur.length ? L.none : R.recur.length > many ? L.more(many) : '';
+  table($('tS'), [[L.sample], ...(hasBatch ? [[L.batch]] : []), [L.score, 1], [L.zd, 1], [L.zl, 1], [L.zp, 1], [L.lows, 1], [L.med, 1]], R.ranked.map(x => ({ key: x.s, cells: [D.samples[x.s][0], ...(hasBatch ? [D.samples[x.s][1] || '-'] : []), fx(x.score, 2), fx(x.zd, 2), fx(x.zl, 2), fx(x.zp, 2), `${x.low}/${x.n}`, fx(x.med, 1)] })), s => { st.s = st.s === s ? -1 : s; render(); }, st.s);
+}
+$('title').textContent = L.title; $('sub').textContent = L.sub(nS, nT);
+$('lF').textContent = L.F; $('lSortS').textContent = L.sortS; $('lSortT').textContent = L.sortT; $('lOnly').textContent = L.only; $('find').placeholder = L.find;
+$('hMap').textContent = L.map; $('hT').textContent = L.recur; $('hS').textContent = L.outl; $('nS').textContent = L.scoreNote;
+[['score', L.byScore], ['batch', L.byBatch], ['name', L.byName]].forEach(([v, t]) => $('sortS').append(new Option(t, v)));
+[['given', L.byGiven], ['freq', L.byFreq]].forEach(([v, t]) => $('sortT').append(new Option(t, v)));
+const batches = [...new Set(D.samples.map(s => s[1]))].sort();
+if (batches.length > 1) {
+  const lab = document.createElement('span'); lab.className = 'lbl'; lab.textContent = L.batch; $('batches').append(lab);
+  const chips = [null, ...batches].map(b => {
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'chip'; x.style.marginRight = '4px';
+    x.textContent = b === null ? L.all : b || L.nobatch;
+    x.onclick = () => { if (b === null) st.batches.clear(); else st.batches.has(b) ? st.batches.delete(b) : st.batches.add(b); mark(); render(); };
+    $('batches').append(x); return [b, x];
+  });
+  const mark = () => chips.forEach(([b, x]) => { const on = b === null ? !st.batches.size : st.batches.has(b); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  mark();
+}
+$('F').value = st.F;
+$('F').oninput = e => { st.F = +e.target.value; render(); };
+$('sortS').onchange = e => { st.sortS = e.target.value; render(); };
+$('sortT').onchange = e => { st.sortT = e.target.value; render(); };
+$('onlyLow').onchange = e => { st.only = e.target.checked; render(); };
+$('find').oninput = e => { st.find = e.target.value; render(); };
+const setTheme = t => { document.documentElement.dataset.theme = t; $('theme').textContent = t === 'dark' ? L.light : L.dark; };
+$('theme').onclick = () => { setTheme(theme() === 'dark' ? 'light' : 'dark'); draw(); };
+setTheme(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+$('map').onmousemove = e => {
+  const c = cellAt(e), tip = $('tip');
+  if (!c) { tip.style.display = 'none'; return; }
+  const g = D.targets[c.t][4];
+  tip.textContent = '';
+  const a = document.createElement('div'); a.style.fontWeight = 600; a.textContent = tname(c.t) + (g && g !== '-' ? ' · ' + g : ''); tip.append(a);
+  const b = document.createElement('div'); b.textContent = locus(c.t) + ` · ${L.f} ${R.low[c.t]}/${R.n[c.t]}`; tip.append(b);
+  if (c.s >= 0) { const d = document.createElement('div'); d.textContent = `${D.samples[c.s][0]}${D.samples[c.s][1] ? ' (' + D.samples[c.s][1] + ')' : ''}: ` + (isNA(c.s, c.t) ? 'NA' : `${L.mean} ${fx(mean[c.s * nT + c.t], 2)}× · ${L.reach} ${fx(100 * share(c.s, c.t), 2)}%${isLow(c.s, c.t) ? ' · ' + L.low : ''}`); tip.append(d); }
+  tip.style.display = 'block';
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = Math.min(e.clientY + 14, innerHeight - tip.offsetHeight - 8) + 'px';
+};
+$('map').onmouseleave = () => { $('tip').style.display = 'none'; };
+$('map').onclick = e => { const c = cellAt(e); if (c) { st.t = c.t; st.s = c.s; render(); } };
+addEventListener('resize', () => draw());
+render();
+</script>
+</body>
+</html>

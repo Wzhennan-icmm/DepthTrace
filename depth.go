@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
-	"runtime"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -17,7 +17,10 @@ import (
 // Excl flag bits are skipped (default 1796 = UNMAP|SECONDARY|QCFAIL|DUP),
 // reads must have all Incl bits, MAPQ >= MinMapQ. Only M/=/X bases count
 // (plus D when CountDel, like samtools depth -J); N (splice) never counts.
-// NoOverlap counts the overlap of a read pair only once (samtools depth -s).
+// NoOverlap counts the overlap of a read pair only once: the mate that comes
+// first in the file keeps the bases it counts. With OverlapFirst the later
+// mate counts nothing before the end of the earlier one, also where that has
+// a deletion or a low-quality base: this is what samtools depth -s does.
 // Unique, Primary, MinIdent and MinLen are alignment-quality filters (qual.go).
 type Filter struct {
 	MinMapQ   int     `json:"mapq"`
@@ -38,14 +41,32 @@ type Filter struct {
 	// Base quality: M/=/X bases count only when their quality is at least
 	// MinBaseQ (deletions have no base and are not affected). Reads stored
 	// without qualities (QUAL "*") are undeterminable while MinBaseQ is set:
-	// kept with every base counted, or dropped with NoQualDrop.
+	// kept with every base counted, or dropped with NoQualDrop; NoSeqDrop
+	// drops those that have no sequence either, as samtools depth -q does.
 	MinBaseQ   int  `json:"minBaseQ,omitempty"`
 	NoQualDrop bool `json:"noQualDrop,omitempty"`
+	NoSeqDrop  bool `json:"noSeqDrop,omitempty"`
+
+	OverlapFirst bool `json:"overlapFirst,omitempty"` // only with NoOverlap
+}
+
+// dropsNoQual tells whether a record without base qualities is dropped.
+func (f *Filter) dropsNoQual(rec []byte) bool {
+	return f.NoQualDrop || f.NoSeqDrop && le32(rec[16:]) == 0
+}
+
+// forMate returns the positions that the mate of an alignment from pos to end
+// must not count again: those that the alignment counts (bl), or all.
+func (f *Filter) forMate(bl []span, pos, end int64) []span {
+	if f.OverlapFirst {
+		return []span{{pos, end}}
+	}
+	return append([]span(nil), bl...)
 }
 
 func DefaultFilter() Filter { return Filter{Excl: 1796} }
 
-var errNoIndex = errors.New("该 BAM 没有索引 (.bai/.csi)，请先建立索引")
+var errNoIndex = errors.New("该文件没有索引 (.bai/.csi/.crai)，请先建立索引")
 
 // Progress counts processed compressed bytes.
 type Progress struct {
@@ -141,27 +162,88 @@ func (s *Segment) UnitRange(i int) (int64, int64) {
 	return max(a, s.Start), min(a+s.Unit, s.End)
 }
 
-const (
-	maxAlignedBin = 8 << 20 // bins up to this size never cross task boundaries
-	maxTask       = 2 << 20
-)
+const maxAlignedBin = 8 << 20 // bins up to this size never cross task boundaries
 
-const shortTask = 64 << 10
+// taskLimits are the least and the greatest length of tasks.
+type taskLimits struct{ least, most int64 }
 
-// taskSize returns the length of the tasks for totalLen positions. minT is the
-// length below which reads that reach over the border, and are read twice,
-// cost too much.
-func taskSize(totalLen, bin int64, threads int, minT int64) int64 {
-	t := totalLen / int64(threads*4)
-	t = max(t, minT)
-	if totalLen < t*int64(threads) && minT > shortTask { // better that than idle threads
-		t = max(totalLen/int64(threads), minT/8, shortTask)
+const shortTask = 32 << 10
+
+// limitsFor returns the length below which reads that reach over the border
+// of a task, and are read twice, cost too much, or for CRAM the slices that
+// do, and the length up to which longer tasks save time: beyond that they
+// only take memory.
+func limitsFor(files ...*BamFile) taskLimits {
+	l := taskLimits{shortTask, 0}
+	for _, f := range files {
+		l.least = max(l.least, min(16*int64(f.SpanP99), 4<<20), min(4*f.index().sliceSpan(), 1<<20))
 	}
-	t = min(t, maxTask)
+	l.most = min(max(2*l.least, 512<<10), 2<<20)
+	return l
+}
+
+// sliceSpan returns the usual length of what a slice of a CRAM file covers.
+func (ix *Index) sliceSpan() int64 {
+	if ix == nil || len(ix.crai) == 0 {
+		return 0
+	}
+	var spans []int64
+	for step, i := len(ix.crai)/100+1, 0; i < len(ix.crai); i += step {
+		if e := &ix.crai[i]; e.tid >= 0 {
+			spans = append(spans, e.span)
+		}
+	}
+	if len(spans) == 0 {
+		return 0
+	}
+	slices.Sort(spans)
+	return spans[len(spans)/2]
+}
+
+// taskSize returns the length of the tasks for totalLen positions.
+func taskSize(totalLen, bin int64, threads int, l taskLimits) int64 {
+	t := totalLen / int64(threads*4)
+	t = max(t, l.least)
+	if totalLen < t*int64(threads) && l.least > shortTask { // better that than idle threads
+		t = max(totalLen/int64(threads), l.least/8, shortTask)
+	}
+	t = min(t, l.most)
 	if bin <= maxAlignedBin {
 		t = (t + bin - 1) / bin * bin
 	}
 	return t
+}
+
+// cutter divides regions into tasks. The last ones are shorter: where the
+// cores of a processor differ in speed, as on Apple silicon, a slow one would
+// else still be busy with a long task when the others have nothing left.
+type cutter struct {
+	t, unit int64 // length of tasks; what it and their ends are multiples of
+	least   int64 // of the short ones
+	left    int64 // positions still to come
+	threads int64
+}
+
+func newCutter(t, unit, totalLen int64, threads int, l taskLimits) *cutter {
+	if unit > maxAlignedBin {
+		unit = 1
+	}
+	return &cutter{t: t, unit: max(unit, 1), least: max(l.least, 2*shortTask, t/4), left: totalLen, threads: int64(threads)}
+}
+
+// next returns the end of the task that begins at ts in a region up to end.
+func (c *cutter) next(ts, end int64) int64 {
+	t := c.t
+	for c.threads > 1 && c.left < c.threads*t && t/2 >= c.least {
+		h := (t/2 + c.unit - 1) / c.unit * c.unit
+		if h >= t {
+			break
+		}
+		t = h
+	}
+	te := min((ts+t)/c.unit*c.unit, end)
+	c.left -= te - ts
+	return te
 }
 
 type task struct {
@@ -173,7 +255,35 @@ type task struct {
 	share  []cacheRange
 	near   int64 // file offset of the first alignment that reaches te, if known
 	tiles  []*tile
+	proof  *proof
 	bulk   bool // see recordReader.bulk
+	// reads are counted once, in the task that holds the first target base
+	// they reach: exact is the sorted, disjoint union of the requested
+	// regions, prior the earlier regions that overlap this one (nil exact:
+	// whole references, where the start of the read decides)
+	exact, prior []Region
+}
+
+// owns reports whether this task counts a read that spans [pos, end) from
+// its start to its last counted base.
+func (t *task) owns(pos, end int64) bool {
+	if t.exact == nil {
+		return pos >= t.ts || t.ts == t.seg.Start
+	}
+	k := firstRegion(t.exact, pos)
+	if k == len(t.exact) || t.exact[k].Start >= end {
+		return false // only in a gap between regions
+	}
+	x := max(pos, t.exact[k].Start)
+	if x < t.ts || x >= t.te {
+		return false
+	}
+	for _, r := range t.prior {
+		if r.Start <= x && x < r.End {
+			return false
+		}
+	}
+	return true
 }
 
 // chunkSpan returns the first and last compressed offsets of chunks.
@@ -198,7 +308,17 @@ func shareRange(cur, next []Chunk) (cacheRange, bool) {
 	if !ok1 || !ok2 || lo > hi {
 		return cacheRange{}, false
 	}
-	return cacheRange{lo, hi + 1}, true
+	return cacheRange{lo: lo, hi: hi + 1}, true
+}
+
+// shareWith notes for two neighbouring tasks what both decompress; ca and cb
+// are their chunks.
+func shareWith(a, b *[]cacheRange, ca, cb []Chunk) {
+	if r, ok := shareRange(ca, cb); ok {
+		*b = append(*b, r)
+		r.after = true
+		*a = append(*a, r)
+	}
 }
 
 type span struct{ s, e int64 }
@@ -262,9 +382,11 @@ type worker struct {
 	mapq255 uint64
 	hi      map[uint32]uint64 // histogram counts for depths >= histCap
 	prof    profCounters
-	fillNs  int64     // profile: time in fill during the current task
-	lim     []int64   // export: chromosome length per file
-	sb      slideBuf  // export: sliding windows
+	fillNs  int64    // profile: time in fill during the current task
+	lim     []int64  // export: chromosome length per file
+	sb      slideBuf // export: sliding windows
+	cells   []fwin   // the stretches they are made of
+	cellGC  [][2]uint32
 	depths  [][]int32 // export: per-file depth
 	seq     []byte
 	site    []byte
@@ -286,10 +408,12 @@ func (w *worker) attach(bf *BamFile) {
 	if w.rr == nil {
 		w.rr = newRecordReader(bf.f, bf.Size)
 	} else if w.file != bf {
-		w.rr.br.ra, w.rr.br.size = bf.f, bf.Size
+		w.rr.br.source(bf.f)
+		w.rr.br.size = bf.Size
 		w.rr.br.bufN, w.rr.br.bufOff = 0, 0
 	}
 	w.rr.file = bf
+	w.rr.need = cnAll
 	w.rr.track = true
 	w.file = bf
 }
@@ -353,17 +477,15 @@ func (bf *BamFile) makeTasks(segs []*Segment, threads int, maxT int64) ([]*task,
 	if ix == nil {
 		return nil, errNoIndex
 	}
-	minT := int64(64 << 10)
-	if sp := int64(bf.SpanP99) * 16; sp > minT {
-		minT = min(sp, 4<<20)
-	}
+	lens := limitsFor(bf)
 	var total int64
 	for _, s := range segs {
 		total += s.End - s.Start
 	}
 	var tasks []*task
+	left := total
 	for _, s := range segs {
-		T := taskSize(total, s.Bin, threads, minT)
+		T := taskSize(total, s.Bin, threads, lens)
 		if maxT > 0 && T > maxT {
 			T = max(maxT/s.Bin, 1) * s.Bin
 			if s.Bin > maxAlignedBin {
@@ -371,20 +493,20 @@ func (bf *BamFile) makeTasks(segs []*Segment, threads int, maxT int64) ([]*task,
 			}
 		}
 		s.spanning = s.Bin > T
+		cut := newCutter(T, s.Bin, left, threads, lens)
 		first := len(tasks)
 		for ts := s.Start; ts < s.End; {
-			te := min((ts/T+1)*T, s.End)
+			te := cut.next(ts, s.End)
 			ch := ix.Query(s.Tid, ts, te)
 			tasks = append(tasks, &task{file: bf, seg: s, ts: ts, te: te, chunks: ch, cbytes: chunkBytes(ch), near: ix.nearEnd(s.Tid, te)})
 			ts = te
 		}
+		left -= s.End - s.Start
 		for i := first + 1; i < len(tasks); i++ {
-			if r, ok := shareRange(tasks[i-1].chunks, tasks[i].chunks); ok {
-				tasks[i-1].share = append(tasks[i-1].share, r)
-				tasks[i].share = append(tasks[i].share, r)
-			}
+			shareWith(&tasks[i-1].share, &tasks[i].share, tasks[i-1].chunks, tasks[i].chunks)
 		}
 	}
+	bf.proveTasks(tasks)
 	return tasks, nil
 }
 
@@ -392,9 +514,15 @@ func (bf *BamFile) makeTasks(segs []*Segment, threads int, maxT int64) ([]*task,
 func (w *worker) fill(t *task, flt *Filter) error {
 	if tiles != nil && w.file != nil && flt.MinBaseQ <= 0 { // the viewer has seen this region
 		if tl := tiles.find(w.file.ID, t.seg.Tid, t.ts, t.te, flt.tileParts()); tl != nil {
+			if t.proof != nil {
+				t.proof.other = true
+			}
 			w.fillTiles(t, flt, tl)
 			return nil
 		}
+	}
+	if t.proof == nil {
+		t.proof = &proof{bf: w.file, chunks: t.chunks, trust: true}
 	}
 	n := int(t.te - t.ts)
 	if cap(w.diff) < n+1 {
@@ -404,14 +532,14 @@ func (w *worker) fill(t *task, flt *Filter) error {
 	clear(diff)
 	w.reads, w.noIdent, w.mapq255, w.noQual = 0, 0, 0, 0
 	if len(t.chunks) == 0 {
-		return nil
+		return w.none(t.proof)
 	}
 	tid := int32(t.seg.Tid)
 	ts, te := t.ts, t.te
-	firstTask := ts == t.seg.Start
+	lim := t.proof.limit()
 	excl, incl, minQ := flt.flagsAndMapQ()
 	needQ := flt.needQual()
-	countDel, noOv, minBQ := flt.CountDel, flt.NoOverlap, flt.MinBaseQ
+	countDel, noOv, ovFirst, minBQ := flt.CountDel, flt.NoOverlap, flt.OverlapFirst, flt.MinBaseQ
 	q255 := minQ > 0 // MAPQ 255 is "unavailable" only while a threshold applies
 	rgKey := noOv && w.file != nil && w.file.MultiRG
 	if noOv {
@@ -427,16 +555,21 @@ func (w *worker) fill(t *task, flt *Filter) error {
 	// With a minimum base quality, an alignment is a set of positions.
 	w.low.on = false
 	defer func() { w.low.foldInto(diff, n, 1) }()
-	quality := func(rec, cig, qual []byte, pos int64, ref int, flag uint16, unknown, mq255 bool) {
+	quality := func(rec, cig, qual []byte, pos int64, ref int, flag uint16, voff uint64, unknown, mq255 bool) {
 		w.qset = wordsFor(w.qset, len(qual))
 		qualBits(w.qset, qual, minBQ, 256)
 		w.rset = alignBits(w.rset, cig, ref, w.qset, len(qual), countDel)
 		end := int64(endOfBits(w.rset))
-		if end == 0 || pos+end <= ts {
+		none := end == 0 || pos+end <= ts
+		if none && !(ovFirst && pos+int64(ref) > ts) { // with ovFirst the mate still has to know of it
 			return
 		}
+		if pos-ts+int64(ref) > lim {
+			t.proof.reaches(voff)
+		}
 		dropU, drop255 := unknown && flt.NoIdentDrop, mq255 && flt.MapQ255Drop
-		if pos >= ts || firstTask { // see below
+		if none {
+		} else if t.owns(pos, pos+end) { // see below
 			if unknown && !drop255 {
 				w.noIdent++
 			}
@@ -462,7 +595,13 @@ func (w *worker) fill(t *task, flt *Filter) error {
 					mr.removeFrom(w.rset, pos)
 					delete(w.pending, string(key))
 				} else if first {
-					w.pending[string(key)] = mateRec{set: append([]uint64(nil), w.rset...), pos: pos, mpos: mpos, readEnd: end}
+					mr := mateRec{pos: pos, mpos: mpos, readEnd: end}
+					if ovFirst {
+						mr.blocks = []span{{pos, pos + int64(ref)}}
+					} else {
+						mr.set = append([]uint64(nil), w.rset...)
+					}
+					w.pending[string(key)] = mr
 					w.starts.add(mpos)
 				}
 			}
@@ -471,7 +610,7 @@ func (w *worker) fill(t *task, flt *Filter) error {
 			addBits(w.low.get(n)[pos+a-ts:], w.rset, int(a), int(b))
 		}
 	}
-	cb := func(rec []byte, _ uint64) bool {
+	cb := func(rec []byte, voff uint64) bool {
 		w.prof.records++
 		rt := int32(le32(rec))
 		if rt != tid {
@@ -509,20 +648,24 @@ func (w *worker) fill(t *task, flt *Filter) error {
 		}
 		if qual != nil {
 			if c, ok := setCigar(cig); ok {
-				quality(rec, cig, qual, pos, c.ref, flag, unknown, mq255)
+				quality(rec, cig, qual, pos, c.ref, flag, voff, unknown, mq255)
 				return true
 			}
 		}
 		var x int64
 		w.blocks, x = appendBlocks(w.blocks[:0], pos, cig, countDel, qual, minBQ)
 		bl := w.blocks
-		if len(bl) == 0 || bl[len(bl)-1].e <= ts {
+		none := spanEnd(bl) <= ts || len(bl) == 0
+		if none && !(ovFirst && x > ts) {
 			return true
 		}
-		counted := pos >= ts || firstTask
+		if x-ts > lim {
+			t.proof.reaches(voff)
+		}
+		counted := !none && t.owns(pos, spanEnd(bl))
 		// Undeterminable attributes (identity, MAPQ 255, base qualities) are
 		// counted whenever every other condition passes, kept or dropped.
-		dropU, drop255, dropQ := unknown && flt.NoIdentDrop, mq255 && flt.MapQ255Drop, noQual && flt.NoQualDrop
+		dropU, drop255, dropQ := unknown && flt.NoIdentDrop, mq255 && flt.MapQ255Drop, noQual && flt.dropsNoQual(rec)
 		if dropU || drop255 || dropQ {
 			if counted {
 				if unknown && !drop255 && !dropQ {
@@ -548,7 +691,7 @@ func (w *worker) fill(t *task, flt *Filter) error {
 			if noQual {
 				w.noQual++
 			}
-		} else {
+		} else if !none {
 			w.prof.reparsed++ // also seen by the task holding its start
 		}
 		for _, b := range bl {
@@ -578,33 +721,28 @@ func (w *worker) fill(t *task, flt *Filter) error {
 				}
 				delete(w.pending, string(key))
 			} else if first {
-				w.pending[string(key)] = mateRec{blocks: append([]span(nil), bl...), pos: pos, mpos: mpos, readEnd: end}
+				w.pending[string(key)] = mateRec{blocks: flt.forMate(bl, pos, x), pos: pos, mpos: mpos, readEnd: end}
 				w.starts.add(mpos)
 			}
 		}
 		return true
 	}
 	w.rr.share = t.share
-	w.rr.near, w.rr.bulk = t.near, t.bulk
-	defer func() { w.rr.near, w.rr.bulk = 0, false }()
+	w.rr.near, w.rr.bulk, w.rr.need = t.near, t.bulk, flt.cramNeed()
+	defer func() { w.rr.near, w.rr.bulk, w.rr.need = 0, false, cnAll }()
 	if minBQ > 0 || needQ || noOv {
-		for _, c := range t.chunks {
-			if err := w.rr.scan(c.Beg, c.End, cb); err != nil {
-				return err
-			}
-			if stop {
-				break
-			}
-		}
-		return nil
+		return w.rr.read(t.proof, &stop, func(beg, end uint64) error { return w.rr.scan(beg, end, cb) })
 	}
 
 	// The same without base qualities, tags and mate overlaps: blocks go
 	// straight to the difference array.
 	var ops cigarOps
 	ops.init(countDel)
-	first := ts
-	if firstTask {
+	first := ts // reads that start here or later count in this task
+	switch {
+	case t.exact != nil:
+		first = math.MaxInt64 // t.owns tells
+	case ts == t.seg.Start:
 		first = math.MinInt64
 	}
 	parse := func(mem []byte, p, end, last int) (int, bool, error) {
@@ -652,31 +790,26 @@ func (w *worker) fill(t *task, flt *Filter) error {
 			if mq == 255 && q255 || ncig == 2 {
 				// the generic code: MAPQ 255 counters, CIGAR in the CG tag
 				w.reads, w.prof.reparsed = reads, reparsed
-				cb(mem[p+4:q:q], 0)
+				cb(mem[p+4:q:q], w.rr.voffset(p))
 				reads, reparsed = w.reads, w.prof.reparsed
 				p = q
 				continue
 			}
-			if ops.add(diff, pos-ts, mem[co:ce:ce]) > 0 {
-				if pos >= first {
+			if e := ops.add(diff, pos-ts, mem[co:ce:ce]); e > 0 {
+				if pos >= first || t.exact != nil && t.owns(pos, ts+e) {
 					reads++
 				} else {
 					reparsed++ // also seen by the task holding its start
+				}
+				if e > lim {
+					t.proof.reaches(w.rr.voffset(p))
 				}
 			}
 			p = q
 		}
 		return p, false, nil
 	}
-	for _, c := range t.chunks {
-		if err := w.rr.batches(c.Beg, c.End, parse); err != nil {
-			return err
-		}
-		if stop {
-			break
-		}
-	}
-	return nil
+	return w.rr.read(t.proof, &stop, func(beg, end uint64) error { return w.rr.batches(beg, end, parse) })
 }
 
 // cigarOps adds alignments to a difference array. A CIGAR operation either
@@ -700,13 +833,17 @@ func (c *cigarOps) init(countDel bool) {
 // add counts the bases of the alignment at x with CIGAR cig in diff, which
 // covers positions 0 to len(diff)-2; what lies outside is clipped (its
 // changes cancel out at the border). It returns the end of the last counted
-// block, or a negative value without any.
+// block, or a negative value without any. Not inlined: inside a larger loop
+// the compiler keeps the variables of this one on the stack, which costs 3%
+// on long reads.
+//
+//go:noinline
 func (c *cigarOps) add(diff []int32, x int64, cig []byte) int64 {
 	n := int64(len(diff) - 1)
 	at := func(x int64) int64 { return min(max(x, 0), n) }
 	if len(cig) == 4 { // 150M
 		v := binary.LittleEndian.Uint32(cig)
-		if t := v & 15; c.adv[t] != 0 && c.gap[t] == 0 {
+		if t := v & 15; c.adv[t] != 0 && c.gap[t] == 0 && v > 15 {
 			diff[at(x)]++
 			x += int64(v >> 4)
 			diff[at(x)]--
@@ -736,7 +873,7 @@ func (c *cigarOps) add(diff []int32, x int64, cig []byte) int64 {
 	for i -= 4; i >= 0; i -= 4 {
 		v := binary.LittleEndian.Uint32(cig[i:])
 		t := v & 15
-		if c.adv[t] == 0 {
+		if c.adv[t] == 0 || v < 16 { // or of no length
 			continue
 		}
 		if c.gap[t] == 0 {
@@ -762,11 +899,16 @@ func mateKey(dst, rec []byte, withRG bool) []byte {
 
 // reduce folds the depths d of the positions of a task into its segment's
 // units.
+// reduce adds the depths d of a task to its segment. d is nil when the index
+// has no alignments there: depth 0 everywhere, without writing and reading
+// arrays of zeros (most of the genome in a targeted or small data set).
 func (w *worker) reduce(t *task, d []int32) {
 	seg := t.seg
 	B, U := seg.Bin, seg.Unit
 	ts, te := t.ts, t.te
-	d = d[:te-ts]
+	if d != nil {
+		d = d[:te-ts]
+	}
 	u0 := ts/U - seg.FirstUnit
 	nu := int((te-1)/U - seg.FirstUnit - u0 + 1)
 	if cap(w.units) < nu {
@@ -779,8 +921,11 @@ func (w *worker) reduce(t *task, d []int32) {
 	var maxD uint32
 	for x := ts; x < te; {
 		be := min((x/B+1)*B, te)
-		st := depStat(d[x-ts : be-ts])
 		ln := uint32(be - x)
+		st := depthStat{zeros: ln}
+		if d != nil {
+			st = depStat(d[x-ts : be-ts])
+		}
 		u := &units[x/U-seg.FirstUnit-u0]
 		u.sum += st.sum
 		u.len += ln
@@ -795,7 +940,7 @@ func (w *worker) reduce(t *task, d []int32) {
 		maxD = max(maxD, st.mx)
 		x = be
 	}
-	if seg.hist {
+	if seg.hist && d != nil {
 		w.countDepths(d, maxD)
 	}
 	seg.mu.Lock()
@@ -814,6 +959,9 @@ func (w *worker) reduce(t *task, d []int32) {
 				h[d] += uint64(x)
 			}
 			clear(c)
+		}
+		if d == nil {
+			seg.Hist[0] += uint64(te - ts)
 		}
 		if len(w.hi) > 0 {
 			if seg.HistHi == nil {
@@ -886,7 +1034,7 @@ type FileSegs struct {
 // A failing file does not stop the others: its error is in the map.
 func ComputeMulti(ctx context.Context, jobs []FileSegs, flt Filter, threads int, prog *Progress) (map[*BamFile]error, error) {
 	if threads < 1 {
-		threads = runtime.NumCPU()
+		threads = limits().threads
 	}
 	errs := map[*BamFile]error{}
 	var mu sync.Mutex
@@ -937,7 +1085,7 @@ func ComputeMulti(ctx context.Context, jobs []FileSegs, flt Filter, threads int,
 		}
 		if fromTiles[j.File] {
 			for _, t := range ts {
-				t.cbytes = 0
+				t.cbytes, t.proof = 0, nil
 				t.tiles = pick(all, j.File.ID, t.seg.Tid, t.ts, t.te)
 			}
 		}
@@ -966,9 +1114,17 @@ func ComputeMulti(ctx context.Context, jobs []FileSegs, flt Filter, threads int,
 			return nil
 		}
 		w.attach(t.file)
+		empty := t.tiles == nil && len(t.chunks) == 0
+		var err error
 		if t.tiles != nil {
 			w.fillTiles(t, &flt, t.tiles)
-		} else if err := w.timeFill(t, &flt); err != nil {
+		} else if empty {
+			w.reads, w.noIdent, w.mapq255, w.noQual = 0, 0, 0, 0
+			err = w.none(t.proof)
+		} else {
+			err = w.timeFill(t, &flt)
+		}
+		if err != nil {
 			mu.Lock()
 			if errs[t.file] == nil {
 				errs[t.file] = err
@@ -980,9 +1136,13 @@ func ComputeMulti(ctx context.Context, jobs []FileSegs, flt Filter, threads int,
 		if prof.on {
 			t0 = time.Now()
 		}
-		n := int(t.te - t.ts)
-		cumsum(w.diff[:n], w.diff[:n], 0)
-		w.reduce(t, w.diff)
+		if empty {
+			w.reduce(t, nil)
+		} else {
+			n := int(t.te - t.ts)
+			cumsum(w.diff[:n], w.diff[:n], 0)
+			w.reduce(t, w.diff)
+		}
 		if prof.on {
 			prof.tReduce.Add(int64(time.Since(t0)))
 		}
@@ -996,6 +1156,11 @@ func ComputeMulti(ctx context.Context, jobs []FileSegs, flt Filter, threads int,
 		return errs, err
 	}
 	for _, j := range jobs {
+		if errs[j.File] == nil {
+			if err := settleAll(tasks, j.File); err != nil {
+				errs[j.File] = err
+			}
+		}
 		for _, s := range j.Segs {
 			if s.spanning {
 				for i := range s.Units {
@@ -1017,6 +1182,13 @@ func runTasks(ctx context.Context, tasks []*task, threads int, fn func(*worker, 
 	var once sync.Once
 	var wg sync.WaitGroup
 	nw := min(threads, len(tasks))
+	ahead := newTasksAhead(len(tasks), func(i int, need func(*BamFile, []Chunk)) {
+		if t := tasks[i]; t.tiles == nil && t.file != nil {
+			need(t.file, t.chunks)
+		} else if t.tiles == nil {
+			need(bf, t.chunks)
+		}
+	})
 	for i := 0; i < nw; i++ {
 		wg.Add(1)
 		go func() {
@@ -1028,6 +1200,7 @@ func runTasks(ctx context.Context, tasks []*task, threads int, fn func(*worker, 
 				if k >= len(tasks) || ctx.Err() != nil {
 					return
 				}
+				ahead.begin(k)
 				if err := fn(w, tasks[k]); err != nil {
 					once.Do(func() { firstErr = err })
 					next.Store(int64(len(tasks)))

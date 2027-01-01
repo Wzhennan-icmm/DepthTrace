@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/binary"
+	"fmt"
 	"hash/crc32"
 	"io"
 	"math/rand"
@@ -67,15 +68,22 @@ func genData(r *rand.Rand, kind, n int) []byte {
 	return b
 }
 
-// eachLoop runs f with the assembly loops (if the processor has them) and
-// with the portable ones.
+// eachLoop runs f with the assembly loops (if the processor has them), in
+// all the ways that loopTuner tries, and with the portable ones.
 func eachLoop(t *testing.T, f func(t *testing.T)) {
-	old := useAsm
-	defer func() { useAsm = old }()
+	old, oldSimd, oldKinds, oldPick := useAsm, useSimd, loops.kinds, loops.pick.Load()
+	defer func() {
+		useAsm, useSimd, loops.kinds = old, oldSimd, oldKinds
+		loops.pick.Store(oldPick)
+	}()
+	loops.pick.Store(0) // tests before this one may have decided on another way
 	if old {
-		t.Run("asm", f)
+		for _, k := range loopKinds() {
+			loops.kinds = []loopKind{k}
+			t.Run(fmt.Sprintf("asm%d", k.lanes), f)
+		}
 	}
-	useAsm = false
+	useAsm, useSimd = false, false
 	t.Run("go", f)
 }
 
@@ -306,7 +314,7 @@ func TestInflateSpeed(t *testing.T) {
 // TestInflateSpeedBAM measures the decoder on real BGZF blocks:
 // DEPTHTRACE_BENCH_BAM=file.bam go test -run InflateSpeedBAM -v
 func TestInflateSpeedBAM(t *testing.T) {
-	path := depthTraceEnv("BENCH_BAM")
+	path := os.Getenv("DEPTHTRACE_BENCH_BAM")
 	if path == "" {
 		t.Skip("set DEPTHTRACE_BENCH_BAM")
 	}

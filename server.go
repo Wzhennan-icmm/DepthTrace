@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +49,7 @@ type server struct {
 	fasta    *Fasta
 	annot    *Annotation
 	startDir string
+	pages    map[string][]byte // cohort pages, by ID
 }
 
 type Job struct {
@@ -61,6 +63,7 @@ type Job struct {
 	result   any
 	err      error
 	stage    atomic.Value
+	renewed  []*BamFile // files that got another index
 }
 
 func runGUI(args []string) {
@@ -70,10 +73,10 @@ func runGUI(args []string) {
 	threads := addThreadsFlag(fset)
 	noBrowser := fset.Bool("no-browser", false, "不自动打开浏览器")
 	noToken := fset.Bool("no-token", false, "不使用访问令牌（不推荐）")
-	ref := fset.String("r", "", "参考基因组 FASTA（用于 GC 含量）")
+	ref := fset.String("r", "", "参考基因组 FASTA：GC 含量；打开 CRAM 时，一致度过滤和 reads 证据也需要它")
 	gff := fset.String("g", "", "启动时加载基因注释 GFF3 / GTF / BED")
 	app := fset.Bool("app", false, "桌面应用模式：关闭页面几分钟后自动退出（macOS .app 自动启用）")
-	cacheMB := fset.Int("cache", 512, "内存缓存 (MB)：看过的区域保留比对摘要，换过滤条件、窗口大小或平移缩放时直接由摘要计算，不再读 BAM；0 = 关闭")
+	cacheMB := fset.Int("cache", 512, "内存缓存 (MB)：看过的区域保留比对摘要，换过滤条件、窗口大小或平移缩放时直接由摘要计算，不再读文件；0 = 关闭")
 	fset.Usage = func() {
 		fmt.Fprintln(os.Stderr, "用法: depthtrace gui [-p 端口] [-host 地址] [-t 线程] [-r ref.fa] [-g genes.gff3] [a.bam b.bam ...]")
 		fset.PrintDefaults()
@@ -83,13 +86,14 @@ func runGUI(args []string) {
 	fixed := false
 	fset.Visit(func(f *flag.Flag) { fixed = fixed || f.Name == "t" || f.Name == "threads" })
 	if err := useThreads(threads); err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		os.Exit(2)
 	}
 	// most of the memory goes to summary tiles; blocks are for base-quality
 	// filters, comparisons and evidence
 	blkCache, cacheAll = newBlockCache(int64(*cacheMB)<<20/4), true
 	tiles = newTileStore(int64(*cacheMB) << 20 / 4 * 3)
+	cramSliceCache.limit = max(int64(*cacheMB)<<20/4, cramSliceCache.limit)
 	s := &server{thrFixed: fixed, files: map[string]*BamFile{}, jobs: map[string]*Job{}, slots: map[string]*Job{}, cache: newResultCache(48)}
 	s.thr.Store(int32(*threads))
 	if !*noToken {
@@ -119,6 +123,7 @@ func runGUI(args []string) {
 			fmt.Fprintln(os.Stderr, "无法打开参考基因组:", err)
 		} else {
 			s.fasta = fa
+			inputRef.Store(fa)
 		}
 	}
 	if *gff != "" {
@@ -147,7 +152,7 @@ func runGUI(args []string) {
 	if s.token != "" {
 		u += "?token=" + s.token
 	}
-	fmt.Printf("DepthTrace %s 图形界面已启动（%d 线程，可在界面状态栏修改）\n\n  在浏览器中打开:  %s\n\n", version, *threads, u)
+	fmt.Printf("depthtrace %s 图形界面已启动（%d 线程，可在界面状态栏修改）\n\n  在浏览器中打开:  %s\n\n", version, *threads, u)
 	if *host == "127.0.0.1" || *host == "localhost" {
 		fmt.Printf("  在远程服务器上运行时，可在本地电脑执行:\n    ssh -L %d:127.0.0.1:%d 用户名@服务器\n  然后在本地浏览器打开上面的链接。\n\n", addr.Port, addr.Port)
 	}
@@ -172,8 +177,7 @@ func runGUI(args []string) {
 func loadToken() string {
 	dir, err := os.UserConfigDir()
 	if err == nil {
-		// Keep the viewer token location stable for existing installations.
-		p := filepath.Join(dir, "deptrace", "token")
+		p := filepath.Join(dir, "depthtrace", "token")
 		if b, err := os.ReadFile(p); err == nil && len(strings.TrimSpace(string(b))) >= 16 {
 			return strings.TrimSpace(string(b))
 		}
@@ -253,6 +257,7 @@ func (s *server) routes() http.Handler {
 	api("/api/evidence", s.apiEvidence)
 	api("/api/cmpmanifest", s.apiCmpManifest)
 	api("/api/stats", s.apiStats)
+	s.analysisRoutes(api)
 	return mux
 }
 
@@ -325,7 +330,7 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusUnauthorized)
 			fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;padding:40px">
-<h2>需要访问令牌</h2><p>请使用 DepthTrace 启动时在终端里显示的完整链接（包含 <code>?token=…</code>）打开本页面。</p>`)
+<h2>需要访问令牌</h2><p>请使用 depthtrace 启动时在终端里显示的完整链接（包含 <code>?token=…</code>）打开本页面。</p>`)
 			return
 		}
 	}
@@ -354,6 +359,7 @@ type fileInfo struct {
 	Index     string `json:"index"`
 	IndexPath string `json:"indexPath"`
 	IndexNote string `json:"indexNote"`
+	Misfit    bool   `json:"misfit"` // there is an index file, but it does not fit: the page asks for a new one in memory
 	SortOrder string `json:"sortOrder"`
 	ReadLen   int    `json:"readLen"`
 	SpanP99   int    `json:"spanP99"`
@@ -368,6 +374,11 @@ func (s *server) info(id string, bf *BamFile) fileInfo {
 		ReadLen: bf.ReadLen, SpanP99: bf.SpanP99}
 	if bf.idx != nil {
 		fi.NoCoor = bf.idx.NoCoor
+	} else {
+		fi.Misfit = len(bf.rejected) > 0 && bf.cutShort == nil
+	}
+	if bf.Warn != "" {
+		fi.IndexNote = strings.TrimSuffix(bf.Warn+"；"+fi.IndexNote, "；")
 	}
 	return fi
 }
@@ -448,7 +459,7 @@ func (s *server) apiInfo(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	s.mu.Unlock()
 	home, _ := os.UserHomeDir()
-	return map[string]any{"version": version, "threads": s.nthreads(), "cpus": runtime.NumCPU(), "threadsFixed": s.thrFixed,
+	return map[string]any{"version": version, "threads": s.nthreads(), "cpus": limits().threads, "threadsFixed": s.thrFixed,
 		"files": files, "startDir": s.startDir,
 		"home": home, "sep": string(os.PathSeparator), "roots": roots(), "ref": ref, "os": runtime.GOOS, "annot": an}, nil
 }
@@ -470,7 +481,7 @@ func (s *server) apiThreads(w http.ResponseWriter, r *http.Request) (any, error)
 	}
 	s.thr.Store(int32(n))
 	setProcs(n)
-	return map[string]any{"threads": n, "cpus": runtime.NumCPU()}, nil
+	return map[string]any{"threads": n, "cpus": limits().threads}, nil
 }
 
 func roots() []string {
@@ -537,9 +548,12 @@ func (s *server) apiLs(w http.ResponseWriter, r *http.Request) (any, error) {
 				le.Kind = "bam"
 				base := strings.TrimSuffix(n, filepath.Ext(n))
 				le.Index = names[n+".bai"] || names[n+".csi"] || names[base+".bai"] || names[base+".csi"]
-			case strings.HasSuffix(lower, ".cram"), strings.HasSuffix(lower, ".sam"):
+			case strings.HasSuffix(lower, ".cram"):
+				le.Kind = "bam"
+				le.Index = names[n+".crai"] || names[strings.TrimSuffix(n, filepath.Ext(n))+".crai"]
+			case strings.HasSuffix(lower, ".sam"):
 				le.Kind = "unsupported"
-			case strings.HasSuffix(lower, ".fa"), strings.HasSuffix(lower, ".fasta"), strings.HasSuffix(lower, ".fna"):
+			case isFastaName(lower):
 				le.Kind = "fasta"
 			default:
 				l2 := strings.TrimSuffix(strings.TrimSuffix(lower, ".gz"), ".bgz")
@@ -581,7 +595,7 @@ func (s *server) apiOpen(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	p := strings.Trim(strings.TrimSpace(req.Path), `"'`)
 	if p == "" {
-		return nil, errors.New("请输入 BAM 文件路径")
+		return nil, errors.New("请输入 BAM 或 CRAM 文件路径")
 	}
 	fi, err := s.open(p)
 	if err == nil {
@@ -627,6 +641,7 @@ func (s *server) apiRef(w http.ResponseWriter, r *http.Request) (any, error) {
 	if strings.TrimSpace(req.Path) == "" {
 		s.mu.Lock()
 		s.fasta = nil
+		inputRef.Store(nil)
 		s.mu.Unlock()
 		return map[string]any{"ref": ""}, nil
 	}
@@ -636,6 +651,7 @@ func (s *server) apiRef(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	s.mu.Lock()
 	s.fasta = fa
+	inputRef.Store(fa)
 	s.mu.Unlock()
 	return map[string]any{"ref": fa.Path, "seqs": len(fa.seqs)}, nil
 }
@@ -664,8 +680,44 @@ func (s *server) newJob(kind, slot string, fn func(ctx context.Context, j *Job) 
 			close(j.done)
 		}()
 		j.result, j.err = fn(ctx, j)
+		for s.mended(ctx, j, &j.err) {
+			j.result, j.err = fn(ctx, j)
+		}
 	}()
 	return j
+}
+
+// mended makes a new index for a file if an error says that the one it has is
+// wrong: then the calculation has to be repeated.
+func (s *server) mended(ctx context.Context, j *Job, err *error) bool {
+	var w *wrongIndex
+	if !errors.As(*err, &w) {
+		return false
+	}
+	var prog *Progress
+	if j != nil {
+		j.stage.Store(w.bf.Name + " 的索引与文件内容不符，正在按文件内容重建")
+		prog = &j.prog
+	}
+	if e := w.renew(ctx, s.nthreads(), prog, *err); e != nil {
+		*err = e
+		return false
+	}
+	if j != nil && !slices.Contains(j.renewed, w.bf) {
+		j.renewed = append(j.renewed, w.bf)
+	}
+	return true
+}
+
+// firstWrong returns the error of a file with a wrong index, if there is one.
+func firstWrong(errs map[*BamFile]error) error {
+	for _, e := range errs {
+		var w *wrongIndex
+		if errors.As(e, &w) {
+			return e
+		}
+	}
+	return nil
 }
 
 func (s *server) reaper() {
@@ -719,6 +771,17 @@ func (s *server) apiJob(w http.ResponseWriter, r *http.Request) (any, error) {
 			out["state"] = "done"
 			out["result"] = j.result
 		}
+		var files []any // whose index has been made anew
+		s.mu.Lock()
+		for id, bf := range s.files {
+			if slices.Contains(j.renewed, bf) {
+				files = append(files, s.info(id, bf))
+			}
+		}
+		s.mu.Unlock()
+		if files != nil {
+			out["files"] = files
+		}
 	default:
 		out["state"] = "running"
 	}
@@ -743,7 +806,8 @@ func (s *server) apiCancel(w http.ResponseWriter, r *http.Request) (any, error) 
 
 func (s *server) apiIndex(w http.ResponseWriter, r *http.Request) (any, error) {
 	var req struct {
-		ID string `json:"id"`
+		ID     string `json:"id"`
+		Memory bool   `json:"memory"` // write no file
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
@@ -753,16 +817,23 @@ func (s *server) apiIndex(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	j := s.newJob("index", "index:"+req.ID, func(ctx context.Context, j *Job) (any, error) {
-		j.stage.Store("扫描 BAM 建立索引")
+		j.stage.Store("扫描文件建立索引")
 		ix, err := bf.BuildIndex(ctx, s.nthreads(), &j.prog)
 		if err != nil {
 			return nil, err
+		}
+		if req.Memory {
+			bf.mu.RLock()
+			note := strings.TrimPrefix(bf.IdxNote+"；已按文件内容重建，只在内存中", "；")
+			bf.mu.RUnlock()
+			bf.setIndex(ix, "", ix.Kind, note)
+			return s.info(req.ID, bf), nil
 		}
 		p := bf.Path + "." + strings.ToLower(ix.Kind)
 		note := ""
 		if err := ix.WriteIndex(p); err != nil {
 			p = ""
-			note = "索引仅保存在内存中（无法写入 BAM 所在目录: " + err.Error() + "）"
+			note = "索引仅保存在内存中（无法写入文件所在目录: " + err.Error() + "）"
 		}
 		bf.setIndex(ix, p, ix.Kind, note)
 		return s.info(req.ID, bf), nil
@@ -811,6 +882,11 @@ type trackSeg struct {
 	AOnly []float64 `json:"aOnly,omitempty"` // compare, delta track: mean of the parts
 	BOnly []float64 `json:"bOnly,omitempty"`
 	Cnt   []float64 `json:"cnt,omitempty"`
+	// compare, delta track: share of the bases of each unit that are newly
+	// below, newly above and always below the first threshold
+	Below []float64 `json:"below,omitempty"`
+	Above []float64 `json:"above,omitempty"`
+	Low   []float64 `json:"low,omitempty"`
 }
 
 type trackOut struct {
@@ -839,7 +915,7 @@ func round2(v float64) float64 { return math.Round(v*100) / 100 }
 func (s *server) resolveView(req *viewReq) (*BamFile, []Region, error) {
 	req.Filter.normalize()
 	if len(req.Files) == 0 {
-		return nil, nil, errors.New("请先添加 BAM 文件")
+		return nil, nil, errors.New("请先添加 BAM 或 CRAM 文件")
 	}
 	f0, err := s.file(req.Files[0])
 	if err != nil {
@@ -961,6 +1037,9 @@ func (s *server) apiDepth(w http.ResponseWriter, r *http.Request) (any, error) {
 			jobs = append(jobs, FileSegs{bf, fsegs[fi]})
 		}
 		errs, err := ComputeMulti(ctx, jobs, req.Filter, s.nthreads(), &j.prog)
+		if err == nil {
+			err = firstWrong(errs)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1179,6 +1258,7 @@ func (s *server) apiExport(w http.ResponseWriter, r *http.Request) (any, error) 
 		bw = newBGZFWriter(w, s.nthreads())
 		out = bw
 	}
+	begin := int64(0) // of the text, without a header
 	if o.Site > 0 {
 		o.SiteOut = out
 		if len(files) > 1 || req.Header {
@@ -1187,11 +1267,27 @@ func (s *server) apiExport(w http.ResponseWriter, r *http.Request) (any, error) 
 				hdr += "\t" + l
 			}
 			fmt.Fprintln(out, hdr)
+			begin = int64(len(hdr)) + 1
+		}
+		if bw == nil {
+			o.SiteOut = &replayWriter{w: out}
 		}
 	} else {
-		o.WinOut = out
+		o.WinOut = &replayWriter{w: out}
 	}
 	err = Export(r.Context(), o)
+	for s.mended(r.Context(), nil, &err) { // what has been sent already is right
+		for _, x := range []*io.Writer{&o.SiteOut, &o.WinOut} {
+			switch t := (*x).(type) {
+			case *replayWriter:
+				t.rewind()
+			case *bgzfWriter:
+				t.flushBlock()
+				*x = &replayWriter{w: t, done: t.text - begin, skip: t.text - begin}
+			}
+		}
+		err = Export(r.Context(), o)
+	}
 	if err != nil {
 		fmt.Fprintf(out, "# ERROR: %v\n", err)
 	}
@@ -1417,7 +1513,7 @@ func (s *server) apiGeneStats(w http.ResponseWriter, r *http.Request) (any, erro
 		}
 	}
 	if len(files) == 0 {
-		return nil, errors.New("请先添加 BAM 文件")
+		return nil, errors.New("请先添加 BAM 或 CRAM 文件")
 	}
 	var genes []int
 	if req.Scope == "view" && req.Mode != "genome" {
@@ -1495,7 +1591,7 @@ func reuseRunning(port int, token string, files []string, browser bool) bool {
 		}
 	}
 	u := base + "/?token=" + token
-	fmt.Printf("DepthTrace 已在运行，打开: %s\n", u)
+	fmt.Printf("depthtrace 已在运行，打开: %s\n", u)
 	if browser {
 		openBrowser(u)
 	}
@@ -1505,7 +1601,7 @@ func reuseRunning(port int, token string, files []string, browser bool) bool {
 // idleExit ends an app-mode process some minutes after the last page closed.
 func (s *server) idleExit() {
 	limit, tick := 5*time.Minute, 30*time.Second
-	if v, err := strconv.Atoi(depthTraceEnv("IDLE_SEC")); err == nil && v > 0 { // for tests
+	if v, err := strconv.Atoi(os.Getenv("DEPTHTRACE_IDLE_SEC")); err == nil && v > 0 { // for tests
 		limit, tick = time.Duration(v)*time.Second, time.Second
 	}
 	for range time.Tick(tick) {

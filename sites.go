@@ -16,9 +16,17 @@ const numTail = 10000
 var tailTab [numTail][8]byte
 
 func init() {
+	n := 1 // digits
 	for d := range tailTab {
-		b := append(strconv.AppendInt([]byte{'\t'}, int64(d), 10), '\n')
-		tailTab[d][7] = byte(copy(tailTab[d][:7], b))
+		if d == 10 || d == 100 || d == 1000 {
+			n++
+		}
+		t := &tailTab[d]
+		t[0], t[n+1], t[7] = '\t', '\n', byte(n+2)
+		for i, x := n, d; i > 0; i-- {
+			t[i] = byte('0' + x%10)
+			x /= 10
+		}
 	}
 }
 

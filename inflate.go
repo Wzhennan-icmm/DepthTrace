@@ -7,10 +7,10 @@ package main
 // follow, and make this decoder much faster than one that takes a block at a
 // time:
 //
-//   - One thread decodes four blocks at once. Every symbol of a stream waits
-//     for the one before it (its length says where the next starts), so a
-//     single stream leaves most of the processor idle; four streams take
-//     turns, instruction by instruction, in one loop (inflate_amd64.s; the
+//   - One thread decodes several blocks at once (useLanes). Every symbol of a
+//     stream waits for the one before it (its length says where the next
+//     starts), so a single stream leaves most of the processor idle; the
+//     streams take turns in one loop (inflate_amd64.s, inflate_arm64.s; the
 //     portable version is in inflate_generic.go).
 //   - The loop has hardly any branches that depend on the data, which are
 //     expensive when mispredicted: a table lookup that finds a match does not
@@ -29,6 +29,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"math/bits"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
 	"unsafe"
 )
 
@@ -86,8 +90,6 @@ const (
 	// block runs at most 120 KiB past its input before its output is full.
 	inSlack = 128 << 10
 
-	maxLanes = 4
-
 	// Blocks where fewer symbols than this are matches (in 1/2^15) are
 	// decoded by the loop for literals.
 	litMode = 5 * 32768 / 100
@@ -135,7 +137,7 @@ type lane struct {
 	final   bool // last DEFLATE block of the stream
 }
 
-// laneSet is the working memory of a decoder: four lanes, and scratch space
+// laneSet is the working memory of a decoder: the lanes, and scratch space
 // for the table builder.
 type laneSet struct {
 	l    [maxLanes]lane
@@ -156,15 +158,98 @@ type inflater struct {
 	one     [1]infJob
 }
 
+// loopKind is a way to decode: so many blocks at a time, with the first
+// version of the loops or the second (x86, see tools/gen_inflate_amd64.py).
+type loopKind struct {
+	lanes int
+	wide  bool
+}
+
+// loopTuner finds out what is quickest on this processor: that depends on how
+// much it does at once, on the size of its first-level cache, and on the time
+// it takes for some instructions. The first full batches of a run are decoded
+// in all ways in turn, the rest in the best one.
+type loopTuner struct {
+	kinds []loopKind   // the first one is used until the others are known
+	given atomic.Int32 // batches given out for a trial
+	pick  atomic.Int32
+	mu    sync.Mutex
+	rates [][]float64
+	have  int
+}
+
+const loopTrials = 24 // of each kind
+
+var loops = loopTuner{kinds: loopKinds()}
+
+func (t *loopTuner) best() loopKind { return t.kinds[t.pick.Load()] }
+
+// choose returns the way to decode the next batch, and its number if the time
+// is to be reported, else -1.
+func (t *loopTuner) choose(jobs []infJob) (loopKind, int) {
+	n := int32(len(t.kinds))
+	if n > 1 && len(jobs) == useBatch && t.given.Load() < n*loopTrials {
+		size := 0
+		for i := range jobs {
+			size += len(jobs[i].out)
+		}
+		if size > useBatch*bgzfMaxBlock/2 {
+			if k := t.given.Add(1) - 1; k < n*loopTrials {
+				return t.kinds[k%n], int(k % n)
+			}
+		}
+	}
+	return t.best(), -1
+}
+
+func (t *loopTuner) report(k int, jobs []infJob, d time.Duration) {
+	size := 0
+	for i := range jobs {
+		size += len(jobs[i].out)
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.rates == nil {
+		t.rates = make([][]float64, len(t.kinds))
+	}
+	t.rates[k] = append(t.rates[k], float64(size)/float64(d+1))
+	if t.have++; t.have < len(t.kinds)*loopTrials {
+		return
+	}
+	best, top := 0, 0.0
+	for i, r := range t.rates {
+		slices.Sort(r)
+		m := r[len(r)/2]
+		if i == 0 {
+			m *= 1.03 // another way has to be clearly better
+		}
+		if m > top {
+			best, top = i, m
+		}
+	}
+	t.pick.Store(int32(best))
+}
+
 // decode decompresses independent blocks; the result of each is in its err.
 func (f *inflater) decode(jobs []infJob) {
+	kind, trial := loops.choose(jobs)
+	if trial < 0 {
+		f.decodeWith(jobs, kind)
+		return
+	}
+	t := time.Now()
+	f.decodeWith(jobs, kind)
+	loops.report(trial, jobs, time.Since(t))
+}
+
+func (f *inflater) decodeWith(jobs []infJob, kind loopKind) {
 	if f.z == nil {
 		f.z = new(laneSet)
 	}
 	z := f.z
 	next, live := 0, 0
 	for {
-		for live < maxLanes && next < len(jobs) {
+		for live < kind.lanes && next < len(jobs) {
 			L := &z.l[live]
 			L.start(&jobs[next])
 			next++
@@ -175,7 +260,7 @@ func (f *inflater) decode(jobs []infJob) {
 		if live == 0 {
 			return
 		}
-		k := z.run(live)
+		k := z.run(live, kind.wide)
 		var on bool
 		if k >= maxLanes {
 			k -= maxLanes

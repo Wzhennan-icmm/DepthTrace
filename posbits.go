@@ -35,7 +35,7 @@ func qualBits(w []uint64, q []byte, lo, hi int) {
 		clear(w[:(n+63)>>6])
 		return
 	}
-	if useAsm {
+	if useSimd {
 		k := (n + 31) >> 5
 		if cap(q) >= k<<5 { // what follows q can be read
 			qualbits32(&w[0], &q[0], k, uint32(lo), uint32(hi-lo-1))
@@ -175,7 +175,7 @@ func addBits(cnt []int32, w []uint64, a, b int) {
 		if n&63 != 0 {
 			buf[k-1] &= 1<<(n&63) - 1
 		}
-		if useAsm {
+		if useSimd {
 			_ = cnt[(n+31)&^31-1]
 			bitadd32(&cnt[0], &buf[0], (n+31)>>5)
 		} else {
@@ -251,7 +251,7 @@ func (c *posCounts) foldInto(d []int32, n int, sign int32) {
 	b := c.buf[7 : 8+n]
 	d = d[:n]
 	i := 0
-	if useAsm && n >= simdMin {
+	if useSimd && n >= simdMin {
 		change8(&d[0], &b[1], n, sign)
 		i = n &^ 7
 	}

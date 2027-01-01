@@ -1,0 +1,246 @@
+{
+  "format": "deptrace-manifest/2",
+  "tool": {
+    "name": "deptrace",
+    "version": "2.1.0",
+    "counting_contract": "deptrace-counting/3",
+    "policy_format": "deptrace-policy/1",
+    "go": "go1.24.7",
+    "platform": "linux/amd64"
+  },
+  "command": [
+    "deptrace",
+    "compare",
+    "-i",
+    "demo/scenario.bam",
+    "-R",
+    "chrS:1-120000",
+    "-A",
+    "default",
+    "-B",
+    "q=30,P,s",
+    "-T",
+    "10,20",
+    "-evidence",
+    "-identity",
+    "file",
+    "-o",
+    "expected"
+  ],
+  "workdir": "/home/claude/bamdepth/examples",
+  "created": "2026-12-11T23:11:53+08:00",
+  "coordinates": "输出文件为 0-based 左闭右开（bedGraph、TSV 的 start/end），区域参数按 1-based 闭区间书写；region 字段给出 1-based 形式",
+  "inputs": [
+    {
+      "role": "bam",
+      "path": "demo/scenario.bam",
+      "abs_path": "/home/claude/bamdepth/examples/demo/scenario.bam",
+      "size": 2247580,
+      "mtime": "2026-12-11T15:11:48.398275268Z",
+      "header_sha256": "b531679f2c9649702f9afab50e9d7d748603b05037bdea6631537e535e995d24",
+      "samples": [
+        "SCENARIO"
+      ],
+      "read_groups": 1,
+      "sort_order": "coordinate",
+      "index": {
+        "path": "demo/scenario.bam.bai",
+        "kind": "BAI",
+        "size": 440,
+        "sha256": "99bc15763f2f02871f01218ec4c1e5196056570399c39b9d0b2430019c97096f"
+      },
+      "identity": "file",
+      "file_sha256": "ad73459d44b7f599a59adf19aac0412eec2183f907a4a7b6a3f0cbb8a9cd7b66",
+      "records": {
+        "scope": "参考跨度与比较区域相交的全部记录（含未通过规则的），按文件顺序",
+        "count": 23615,
+        "sha256": "c5e357ad88eda1a22fcca1a9ef10d305345a6b86c8793035bf30ccde75569b0f"
+      }
+    }
+  ],
+  "reference": {
+    "source": "BAM 头部 @SQ",
+    "sequences": 1,
+    "sq_sha256": "0a6cf1dcf811d8eab2179104bdb8521c53fd92c0dc762b9ded6594240789da67",
+    "used": [
+      {
+        "name": "chrS",
+        "length": 120000
+      }
+    ]
+  },
+  "policies": {
+    "A": {
+      "format": "deptrace-policy/1",
+      "name": "A",
+      "exclude_flags": 1796,
+      "require_flags": 0,
+      "min_mapq": 0,
+      "mapq255": "keep",
+      "unique": false,
+      "primary": false,
+      "min_identity": 0,
+      "identity_unknown": "keep",
+      "min_aligned_length": 0,
+      "count_deletions": false,
+      "mate_overlap_once": false,
+      "min_base_quality": 0,
+      "base_quality_unknown": "keep"
+    },
+    "B": {
+      "format": "deptrace-policy/1",
+      "name": "B",
+      "exclude_flags": 1796,
+      "require_flags": 0,
+      "min_mapq": 30,
+      "mapq255": "keep",
+      "unique": false,
+      "primary": true,
+      "min_identity": 0,
+      "identity_unknown": "keep",
+      "min_aligned_length": 0,
+      "count_deletions": false,
+      "mate_overlap_once": true,
+      "min_base_quality": 0,
+      "base_quality_unknown": "keep"
+    }
+  },
+  "regions": [
+    {
+      "id": 1,
+      "name": "chrS:1-120000",
+      "chrom": "chrS",
+      "start": 0,
+      "end": 120000,
+      "region": "chrS:1-120000"
+    }
+  ],
+  "params": {
+    "bed": "",
+    "evidence": true,
+    "thresholds": [
+      10,
+      20
+    ],
+    "tracks": "all",
+    "window": 0
+  },
+  "definitions": {
+    "attribution": "贡献在比较区域内不同的记录各属一类：A_only（A 计数而 B 排除，原因 = B 不满足的全部条件）、B_only（反之）、counting（两边都计数但计入的位置不同）。counting 的每个差异位置只有一个原因：记录自身的计入块不同处为 count_deletions（D 位置）或 base_quality（M/=/X 位置），其余为扣除的配对重叠不同：只有一套规则按重叠计一次为 mate_overlap，两套都按重叠计一次但重叠在两端之间转移为 mate_transfer；delta_sum = A_only_bases − B_only_bases + counting_bases",
+    "contribution": "记录在规则 P 下的贡献 c_P = 计入的比对块（M/=/X 中碱基质量 ≥ 阈值的碱基；规则计入缺失时加上 CIGAR D）减去被扣除的配对重叠；不满足 P 的记录贡献为空",
+    "coverage": "A_cov1(%)、B_cov1(%) = 深度 ≥1 的碱基占区间长度的百分比",
+    "delta": "Δ(x) = D_A(x) − D_B(x)；区间差 delta_sum = Σ Δ(x)，单位 read-bases",
+    "gross": "plus = 只在 A 下计入的位置数 |c_A ∖ c_B|，minus = 只在 B 下计入的位置数 |c_B ∖ c_A|；净值 = plus − minus",
+    "identity_rounding": "一致度阈值含等号；由 NM 或 =/X 计算的一致度为精确比值，直接比较；由 de 标签（32 位浮点）得到的 1 − de 允许 1e-6 的舍入容差",
+    "mate_overlap": "规则按配对重叠计一次时，重叠部分从文件中后出现的一端（起点较大；起点相同则为后一条记录）扣除，先出现的一端保留；只有先出现的一端满足该规则且在该处计入碱基时才扣除",
+    "mate_pairs": "配对两端按读组（文件有多个 @RG 时）与 read 名配对，并要求 read 端不同、位置互相指向",
+    "mean": "区间深度和 / 区间长度（长度含零深度碱基）",
+    "missing_reference": "样本缺少参考序列时不参与比较（区域解析失败），参考内零覆盖记为 0",
+    "quantiles": "中位数、P10、P90 为最近秩（rank = ceil(p·L)），A、B 各自由逐碱基深度独立计算，不由原因相加",
+    "record_id": "evidence 中的 record_id 为记录在 BAM 中的 BGZF 虚拟偏移（v:十六进制），同一文件内唯一，文件重新压缩后会改变；mate_record 为扣除重叠的另一端的 record_id",
+    "record_key": "evidence 中的 record_key = 记录 11 个 SAM 必需字段（QNAME…QUAL，samtools view 的写法，制表符连接）的 SHA-256 前 16 位十六进制，不随文件压缩方式改变，可区分同名 reads 的主/补充比对",
+    "records_digest": "inputs[].records.sha256 = 每条记录（block_size 之后的全部字节）的 SHA-256 依文件顺序连接后的 SHA-256；不受 BGZF 分块、压缩等级和索引影响",
+    "stable_sha256": "evidence 去掉 record_id、mate_record 两列（与 BGZF 布局绑定）后的内容摘要；同一批记录从重新压缩的 BAM 读出时不变",
+    "thresholds": "lost_T = A≥T 且 B\u003cT 的碱基数；gained_T = B≥T 且 A\u003cT 的碱基数",
+    "undetermined": "MAPQ=255 视为不可用；设置 MAPQ 门槛时按规则 mapq255 处理；一致度无法计算时按 identity_unknown 处理；设置碱基质量门槛时没有碱基质量（QUAL 为 *）的记录按 base_quality_unknown 处理；三类在其余条件都满足时计数（counts），无论保留或去除"
+  },
+  "counts": {
+    "A_base_quality_unknown": 0,
+    "A_identity_unknown": 0,
+    "A_mapq255": 0,
+    "B_base_quality_unknown": 0,
+    "B_identity_unknown": 0,
+    "B_mapq255": 0,
+    "evidence_records": 6202
+  },
+  "outputs": [
+    {
+      "file": "intervals.tsv",
+      "kind": "numeric",
+      "bytes": 496,
+      "lines": 2,
+      "content_sha256": "c3c91c4e75f262e2bb97d2c40d1aa57e09b344b0729a7b801ff4544821a06863"
+    },
+    {
+      "file": "reasons.tsv",
+      "kind": "numeric",
+      "bytes": 900,
+      "lines": 11,
+      "content_sha256": "317bbee1cd1995415ee69e607cbe7bda60b77374be54c0b6bc0fd5cdf7ed3d0d"
+    },
+    {
+      "file": "evidence.tsv",
+      "kind": "numeric",
+      "bytes": 1137831,
+      "lines": 6206,
+      "content_sha256": "6e1fd1694db9875d4da623aa78e3154c7b5fb1f3e2f89a11f41a47d51398b8b8",
+      "stable_sha256": "48bd35c4612f516ed865dad419fdcc34935de87d0fa29415d1b32c49f66e0e14"
+    },
+    {
+      "file": "depth_A.bedGraph",
+      "kind": "numeric",
+      "bytes": 720352,
+      "lines": 35745,
+      "content_sha256": "3e3ea4cecfed129e20c62fe47eaef39f7d7f7a9177a37e6de03d3c301bee51ce"
+    },
+    {
+      "file": "depth_B.bedGraph",
+      "kind": "numeric",
+      "bytes": 556203,
+      "lines": 27578,
+      "content_sha256": "4100251a219bb379583093b6d51f7916e64534119123c68e5bf7948425e0aa8a"
+    },
+    {
+      "file": "depth_delta.bedGraph",
+      "kind": "numeric",
+      "bytes": 212080,
+      "lines": 10903,
+      "content_sha256": "832f2c322749a11ce31de11c2c05eb9cc4c355f7cc75ade8a0235e8ef98e9ee6"
+    },
+    {
+      "file": "depth_A_only.bedGraph",
+      "kind": "numeric",
+      "bytes": 71598,
+      "lines": 3579,
+      "content_sha256": "bc32f40a1093464c826b0bd4f7f590372dd9bc57e35710a727505b64b5c55e38"
+    },
+    {
+      "file": "depth_B_only.bedGraph",
+      "kind": "numeric",
+      "bytes": 109,
+      "lines": 2,
+      "content_sha256": "9543dfe498d2a702f1c010734ad705467f9c75136d8d28028025a38870791acf"
+    },
+    {
+      "file": "depth_counting.bedGraph",
+      "kind": "numeric",
+      "bytes": 140635,
+      "lines": 7328,
+      "content_sha256": "356b45c1677789130c1ac015216b106297c68a9ee0ef14bb1896a7c0282d22c3"
+    }
+  ],
+  "summary": {
+    "A_only_bases": 351747,
+    "A_sum": 3539978,
+    "B_only_bases": 0,
+    "B_sum": 3034561,
+    "counting_bases": 153670,
+    "counting_deletion_bases": 0,
+    "counting_overlap_bases": 153670,
+    "counting_quality_bases": 0,
+    "counting_transfer_bases": 0,
+    "delta_sum": 505417,
+    "evidence_records": 6202,
+    "gained_10": 0,
+    "gained_20": 0,
+    "intervals": 1,
+    "lost_10": 11585,
+    "lost_20": 12988
+  },
+  "presentation": {
+    "gzip": "auto",
+    "note": "压缩、线程数等只影响文件字节和速度，不影响数值摘要（content_sha256 取自未压缩文本）",
+    "threads": 2,
+    "zlevel": 1
+  }
+}

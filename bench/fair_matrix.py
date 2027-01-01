@@ -24,8 +24,19 @@ Workloads, each with fixed outputs and an equality check of the results:
       1), index, compare, figures and viewer requests on --short, --long and
       every --bam; the builds take turns in every repetition, outputs must
       agree
+  w8  the same work with samtools, mosdepth and PanDepth (--samtools,
+      --mosdepth, --pandepth): 1-kb windows, windows with the overlap of
+      mates counted once, every position as text, 500 BED regions; the
+      results are compared, one and two threads
+  w9  as w8 on the files given with --cram; the other programs get the
+      reference, depthtrace does not need it for this work
+  w10 the tasks of the test report of version 2.4.0 with this build and each
+      --old build, on every BAM and CRAM given: windows, overlap of mates
+      once, 500 BED regions, one region, a figure of a chromosome, two rules, every
+      position, base quality >= 20; also a scan of five rules
 Every timing is the median of --reps runs unless stated; CPU = user+sys of
-the process; RSS = peak resident set of the process (VmHWM, polled every 10 ms).
+the process; RSS = peak resident set of the process (VmHWM, polled every
+10 ms, in the first 50 ms every 0.5 ms).
 """
 import argparse, glob, gzip, hashlib, json, os, random, re, shutil, statistics, subprocess, sys, tempfile, time, urllib.request
 
@@ -60,7 +71,7 @@ def run(cmd, env=None):
         v = hwm(p.pid)
         if v:
             peak = max(peak, v)
-        time.sleep(0.01)
+        time.sleep(0.01 if time.perf_counter() - t0 > 0.05 else 0.0005)
     dt = time.perf_counter() - t0
     errf.seek(0)
     err = errf.read().decode(errors="replace")
@@ -124,6 +135,16 @@ def textdigest(path):
                 break
             h.update(b)
     return h.hexdigest()
+
+
+def plaindigest(path):
+    """textdigest without the name of the program, which has changed."""
+    op = gzip.open if path.endswith(".gz") else open
+    with op(path, "rb") as f:
+        b = f.read()
+    for old in (b"deptrace", b"DepthTrace", b"bamdepth"):
+        b = b.replace(old, b"depthtrace")
+    return hashlib.sha256(b).hexdigest()
 
 
 def win_sums(prefix):
@@ -206,14 +227,27 @@ def pct(v, p):
     return v[max(0, min(len(v) - 1, int(round(p * (len(v) - 1)))))]
 
 
+def positions8(path):
+    """Digest of chromosome, position and depth of every line."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for l in f:
+            if not l.startswith(b"#"):
+                h.update(b"\t".join(l.rstrip(b"\n").split(b"\t")[:3]) + b"\n")
+    return h.hexdigest()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bin", required=True)
     ap.add_argument("--short", required=True)
     ap.add_argument("--long", required=True)
     ap.add_argument("--out", required=True)
+    for t in ("samtools", "mosdepth", "pandepth"):
+        ap.add_argument("--" + t, help="path of the program, for w8")
     ap.add_argument("--old", action="append", default=[], help="NAME=BIN of an earlier build for w5 and w7")
-    ap.add_argument("--bam", action="append", default=[], help="NAME=BAM, one more file for w7")
+    ap.add_argument("--bam", action="append", default=[], help="NAME=BAM, one more file for w7 and w8")
+    ap.add_argument("--cram", action="append", default=[], help="NAME=CRAM=REF.fa, a CRAM file for w9")
     ap.add_argument("--threads", default="1,2")
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--only", default="")
@@ -226,7 +260,7 @@ def main():
     only = set(x for x in a.only.split(",") if x)
     res = {"machine": dict(cpus=os.cpu_count(), platform=sys.platform), "bin": B,
            "version": subprocess.run([B, "version"], capture_output=True, text=True).stdout.strip(), "threads": T}
-    md = ["# DepthTrace fair performance matrix", "", "%s, %d CPU cores, %d repetitions (median), threads %s" % (
+    md = ["# depthtrace fair performance matrix", "", "%s, %d CPU cores, %d repetitions (median), threads %s" % (
         res["version"], os.cpu_count(), a.reps, T), ""]
     sref = subprocess.run(["python3", "-c", "import gzip,struct;f=gzip.open('%s','rb');f.read(4);f.read(struct.unpack('<i',f.read(4))[0]);"
                            "n=struct.unpack('<i',f.read(4))[0];l=struct.unpack('<i',f.read(4))[0];print(f.read(l)[:-1].decode())" % S],
@@ -452,6 +486,7 @@ def main():
             jobs = (("windows, 1 kb", ["depth", "-i", bam, "-o", out7, "-w", "1000"], [".win.stat.gz", ".chr.stat.gz"]),
                     ("windows, 100 bp", ["depth", "-i", bam, "-o", out7, "-w", "100"], [".win.stat.gz", ".chr.stat.gz"]),
                     ("windows, 1 kb, -bq 20", ["depth", "-i", bam, "-o", out7, "-w", "1000", "-bq", "20"], [".win.stat.gz", ".chr.stat.gz"]),
+                    ("sliding windows, 1 kb every 200 bp", ["depth", "-i", bam, "-o", out7, "-w", "1000", "-step", "200"], [".win.stat.gz", ".chr.stat.gz"]),
                     ("every position", ["depth", "-i", bam, "-o", out7, "-a", "-zlevel", "1"], [".site.gz", ".chr.stat.gz"]),
                     ("index", ["index", link], ["_index.bam.bai"]),
                     ("compare q=30,P, tracks", cmp7 + ["-B", "q=30,P", "-gz", "yes"], tables + ["/depth_delta.bedGraph.gz"]),
@@ -467,7 +502,7 @@ def main():
                             rs[n].append(run([bp, cmd[0], "-t", th] + cmd[1:]))
                             if n not in dg:
                                 files = [f for x in outs for f in sorted(glob.glob(out7 + x))]
-                                dg[n] = [len(files)] + [textdigest(f) for f in files]
+                                dg[n] = [len(files)] + [plaindigest(f) for f in files]
                     sm = {n: summary(r) for n, r in rs.items()}
                     same = all(d == dg["this"] for d in dg.values())
                     res["w7"]["%s, %s, t%s" % (dname, jname, th)] = dict(sm, same=same)
@@ -491,7 +526,9 @@ def main():
                             t0 = time.perf_counter()
                             j = g.wait(g.api("/api/compare" if "filterB" in body else "/api/depth", body)["job"])
                             tm[n][k].append(time.perf_counter() - t0)
-                            ans.setdefault(k, set()).add(json.dumps([[t["segs"], t.get("stats")] for t in j["result"]["tracks"]], sort_keys=True))
+                            new = ("below", "above", "low")  # threshold states, since 2.3
+                            ans.setdefault(k, set()).add(json.dumps([[[{x: y for x, y in g.items() if x not in new} for g in t["segs"]], t.get("stats")]
+                                                                      for t in j["result"]["tracks"]], sort_keys=True))
                     finally:
                         g.close()
             for k, _ in steps:
@@ -501,6 +538,101 @@ def main():
                           " | " + ", ".join("%.1f×" % (v[n] / v["this"]) for n, _ in builds[1:]) + " | %s |" % (len(ans[k]) == 1))
                 print(md[-1], flush=True)
         md += ["", "Medians; the builds take turns. Same output = equal text after decompression (viewer: equal results).", ""]
+    # ---------------------------------------------------------------- w8
+    tools = {k: getattr(a, k) for k in ("samtools", "mosdepth", "pandepth") if getattr(a, k)}
+    for w, sets in (("w8", [("short", S, ""), ("long", L, "")] + [tuple(x.split("=", 1)) + ("",) for x in a.bam]), ("w9", [tuple(x.split("=", 2)) for x in a.cram])):
+        if only and w not in only or not tools or not sets:
+            continue
+        res[w] = {}
+        md += ["## %s the same work with other tools%s" % (w, ", CRAM input" if w == "w9" else ""), "",
+               "| data | work | program | 1 thread: wall s (CPU s, RSS MB) | 2 threads: wall s (CPU s, RSS MB) | result |", "|---|---|---|---|---|---|"]
+        o8 = O + "/w8"
+        os.makedirs(o8, exist_ok=True)
+        for dname, bam, fa in sets:
+            warm(bam)
+            fa = os.path.abspath(fa) if fa else ""
+            rst, rmd, rpd = (["--reference", fa], ["-f", fa], ["-r", fa]) if fa else ([], [], [])
+            ref, rlen = max(refnames(bam) if not fa else [(l.split("\t")[0], int(l.split("\t")[1])) for l in open(fa + ".fai")], key=lambda x: x[1])
+            rnd = random.Random(8)
+            bed, bed1 = o8 + "/r.bed", o8 + "/r1.bed"
+            starts = sorted(rnd.randrange(1, rlen - 2000) for _ in range(500))
+            open(bed, "w").writelines("%s\t%d\t%d\tr%d\n" % (ref, s, s + 300, i) for i, s in enumerate(starts))
+            open(bed1, "w").writelines("%s\t%d\t%d\tr%d\n" % (ref, s + 1, s + 300, i) for i, s in enumerate(starts))  # PanDepth counts BED starts from 1
+            bam = os.path.abspath(bam)
+            rows = lambda p: [l.rstrip("\n").split("\t") for l in (gzip.open if p.endswith(".gz") else open)(p, "rt") if not l.startswith("#")]
+            mine = lambda *x: [B, "depth", "-i", bam, "-o", o8 + "/d", "-t", "{t}"] + list(x)
+            jobs = [("1-kb windows", [("depthtrace", mine("-w", "1000"), lambda: rows(o8 + "/d.win.stat.gz")),
+                                      ("pandepth", rpd + ["-i", bam, "-w", "1000", "-o", o8 + "/p", "-t", "{t}"], lambda: rows(o8 + "/p.win.stat.gz"))]),
+                    ("1-kb windows, mates once", [("depthtrace", mine("-w", "1000", "-s", "-fmt", "bedgraph"), None),
+                                                  ("mosdepth", rmd + ["-n", "-t", "{x}", "-b", "1000", o8 + "/m", bam], None)]),
+                    ("every position, text", [("depthtrace", mine("-a", "-plain"), lambda: positions8(o8 + "/d.site")),
+                                              ("samtools", ["depth", "-a", *rst, "-@", "{x}", "-o", o8 + "/s.txt", bam], lambda: positions8(o8 + "/s.txt"))]),
+                    ("500 regions of 300 bp", [("depthtrace", mine("-b", bed), lambda: rows(o8 + "/d.bed.stat.gz")),
+                                               ("pandepth", rpd + ["-i", bam, "-b", bed1, "-o", o8 + "/p", "-t", "{t}"], lambda: rows(o8 + "/p.bed.stat.gz")),
+                                               ("mosdepth", rmd + ["-n", "-t", "{x}", "-b", bed, o8 + "/m", bam], None)])]
+            for jname, progs in jobs:
+                progs = [p for p in progs if p[0] == "depthtrace" or p[0] in tools]
+                if len(progs) < 2:
+                    continue
+                rs = {(n, t): [] for n, _, _ in progs for t in (1, 2)}
+                out = {}
+                for _ in range(a.reps):
+                    for t in (1, 2):
+                        for n, cmd, get in progs:
+                            cmd = [x.replace("{t}", str(t)).replace("{x}", str(t - 1)) for x in cmd]
+                            rs[n, t].append(run(cmd if n == "depthtrace" else [tools[n]] + cmd))
+                            if get and n not in out:
+                                out[n] = get()
+                for n, _, get in progs:
+                    s1, s2 = summary(rs[n, 1]), summary(rs[n, 2])
+                    same = "" if n == "depthtrace" else "same numbers" if n in out and out[n] == out["depthtrace"] else "differs" if n in out else "other definition"
+                    res[w]["%s, %s, %s" % (dname, jname, n)] = {"t1": s1, "t2": s2, "result": same}
+                    md.append("| %s | %s | %s | %.2f (%.2f, %.0f) | %.2f (%.2f, %.0f) | %s |" % (dname, jname, n, s1["wall"], s1["cpu"], s1["rss"], s2["wall"], s2["cpu"], s2["rss"], same))
+                    print(md[-1], flush=True)
+        md += ["", "Medians; the programs take turns. samtools and mosdepth get one extra thread in the column of two threads, PanDepth and depthtrace two.", ""]
+    # ---------------------------------------------------------------- w10
+    if (not only or "w10" in only) and a.old:
+        builds = [("this", B)] + [tuple(x.split("=", 1)) for x in a.old]
+        res["w10"] = {}
+        md += ["## w10 the tasks of the test report, this build against earlier ones", "",
+               "| data | work | " + " | ".join("%s: 1 thread, 2 threads, s (RSS MB)" % n for n, _ in builds) + " | change of time | same numbers |",
+               "|---|---|" + "---|" * len(builds) + "---|---|"]
+        o10 = O + "/w10"
+        for dname, bam, fa in [("short", S, ""), ("long", L, "")] + [tuple(x.split("=", 1)) + ("",) for x in a.bam] + [tuple(x.split("=", 2)) for x in a.cram]:
+            warm(bam)
+            ref, rlen = max(refnames(bam) if not fa else [(l.split("\t")[0], int(l.split("\t")[1])) for l in open(fa + ".fai")], key=lambda x: x[1])
+            rnd = random.Random(8)
+            bed = O + "/w10.bed"
+            open(bed, "w").writelines("%s\t%d\t%d\tr%d\n" % (ref, s, s + 300, i) for i, s in enumerate(sorted(rnd.randrange(1, rlen - 2000) for _ in range(500))))
+            depth = lambda *x: ["depth", "-i", bam, "-o", o10 + "/d"] + list(x)
+            jobs = (("1-kb windows", depth("-w", "1000"), ["d.win.stat.gz"]),
+                    ("overlap of mates once", depth("-w", "1000", "-s"), ["d.win.stat.gz"]),
+                    ("500 regions of 300 bp", depth("-b", bed), ["d.bed.stat.gz"]),
+                    ("one region of 100 kb", depth("-w", "1000", "-R", "%s:%d-%d" % (ref, rlen // 2 + 1, rlen // 2 + 100_000)), ["d.win.stat.gz"]),
+                    ("figure of %.0f Mb, SVG" % (rlen / 1e6), ["plot", "-i", bam, "-R", ref, "-text", "no", "-o", o10 + "/f.svg"], []),
+                    ("two rules", ["compare", "-i", bam, "-R", ref, "-A", "default", "-B", "q=30,P", "-w", "1000", "-tracks", "none", "-o", o10 + "/c"], ["c/intervals.tsv", "c/reasons.tsv"]),
+                    ("scan of five rules", ["scan", "-i", bam, "-R", ref, "-P", "default", "-vary", "q=10,30", "-vary", "s", "-vary", "P", "-T", "20", "-o", o10 + "/s"],
+                     ["s/rules.tsv", "s/intervals.tsv", "s/interval_rules.tsv", "s/changes.tsv"]),
+                    ("every position", depth("-a"), ["d.site.gz"]),
+                    ("base quality >= 20", depth("-w", "1000", "-bq", "20"), ["d.win.stat.gz"]))
+            for jname, cmd, outs in jobs:
+                rs, dg = {(n, t): [] for n, _ in builds for t in (1, 2)}, {}
+                for _ in range(a.reps * (5 if jname.startswith("one region") else 1)):  # that takes some milliseconds only
+                    for t in (1, 2):
+                        for n, bp in builds:
+                            shutil.rmtree(o10, ignore_errors=True)
+                            os.makedirs(o10)
+                            rs[n, t].append(run([bp, cmd[0], "-t", str(t)] + cmd[1:]))
+                            if n not in dg:
+                                dg[n] = [plaindigest(o10 + "/" + f) for f in outs]
+                sm = {k: summary(r) for k, r in rs.items()}
+                same = all(d == dg["this"] for d in dg.values()) if outs else None
+                res["w10"]["%s, %s" % (dname, jname)] = dict({"%s, t%d" % k: v for k, v in sm.items()}, same=same)
+                md.append("| %s | %s | " % (dname, jname) + " | ".join("%.3f, %.3f (%.0f)" % (sm[n, 1]["wall"], sm[n, 2]["wall"], sm[n, 2]["rss"]) for n, _ in builds) + " | " +
+                          ", ".join("%+.0f%%, %+.0f%%" % tuple(100 * (sm["this", t]["wall"] / sm[n, t]["wall"] - 1) for t in (1, 2)) for n, _ in builds[1:]) +
+                          " | %s |" % {None: "", True: "yes", False: "NO"}[same])
+                print(md[-1], flush=True)
+        md += ["", "Medians of wall time; the builds take turns. The change is given for one and for two threads; memory for two.", ""]
     if a.json:
         json.dump(res, open(a.json, "w"), indent=1)
     if a.md:

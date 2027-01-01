@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fixed semantic examples of the counting contract (deptrace-counting/3).
+"""Fixed semantic examples of the counting contract (depthtrace-counting/3).
 
 usage: test_semantics.py BIN
 
@@ -370,8 +370,27 @@ def main():
     check(set(d) == {1} and "1 条 reads 没有碱基质量" in err and "保留" in err, "QUAL '*' with -bq: kept, every base counted, reported")
     d, err = depth_a(bam, "chrQ:41-50", "-bq", "20", "-noqual", "drop")
     check(set(d) == {0} and "1 条 reads 没有碱基质量" in err and "去除" in err, "-noqual drop removes it, reported")
+    d, err = depth_a(bam, "chrQ:41-50", "-bq", "20", "-noqual", "noseq")
+    check(set(d) == {1} and "1 条 reads 没有碱基质量" in err, "-noqual noseq keeps it: it has a sequence")
     d, err = depth_a(bam, "chrQ:41-50")
     check(set(d) == {1} and "碱基质量" not in err, "no -bq: missing qualities are not special")
+    # SEQ '*' has no qualities either; with it samtools depth -q counts nothing
+    ns = rec(0, 0, "ns", M(10), flag=0x100, qual="*")
+    ns.lseq = 0
+    nos = os.path.join(tmp, "noseq.bam")
+    write(nos, refs, [ns, rec(0, 0, "hasseq", M(10), flag=0x100, qual="*")])
+    for extra, exp in (((), 2), (("-bq", "20"), 2), (("-bq", "20", "-noqual", "noseq"), 1), (("-bq", "20", "-noqual", "drop"), 0), (("-noqual", "noseq"), 2)):
+        d, err = depth_a(nos, "chrQ:1-10", "-x", "0", *extra)
+        check(set(d) == {exp} and ("2 条 reads 没有碱基质量" in err) == ("-bq" in extra), "SEQ '*' and QUAL '*', depth %s: %d" % (" ".join(extra) or "(default)", exp))
+    out, man = os.path.join(tmp, "noseq"), os.path.join(tmp, "noseq.json")
+    compare(nos, "chrQ:1-10", "x=0,bq=20", "x=0,bq=20,noqual=noseq", out)
+    rs, m = reasons4(out), json.load(open(os.path.join(out, "manifest.json")))
+    check(rs.get(("A_only", "base_quality_unknown")) == (1, 10, 10, 0) and m["policies"]["B"]["base_quality_unknown"] == "noseq"
+          and "noseq" in m["definitions"]["missing_quality"], "compare with noqual=noseq: one record, policy and definition in the manifest")
+    run("depth", "-i", nos, "-x", "0", "-bq", "20", "-noqual", "noseq", "-o", os.path.join(tmp, "nsd"), "-manifest", man)
+    m = json.load(open(man))
+    check(m["policies"]["policy"]["base_quality_unknown"] == "noseq" and m["counts"]["base_quality_unknown"] == 2
+          and set(m["definitions"]) >= {"missing_sequence", "missing_quality", "mate_overlap_once", "deletions", "supplementary"}, "depth states the same in its manifest")
     out = os.path.join(tmp, "bq1")
     compare(bam, "chrQ:1-10", "bq=20", "default", out)
     rs = reasons4(out)

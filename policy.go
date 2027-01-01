@@ -16,11 +16,22 @@ import (
 )
 
 const (
+	// Format and contract identifiers keep the name they were introduced
+	// under (the tool was called bamdepth, then deptrace): they change when
+	// the format or the counting rules change, not when the tool is renamed.
 	policyFormat = "deptrace-policy/1"
 	// countingContract names the counting semantics (README, "计数规则").
 	// It changes whenever a default or a definition changes.
 	countingContract = "deptrace-counting/3"
 )
+
+func knownPolicyFormat(f string) bool {
+	switch f {
+	case "", policyFormat, "bamdepth-policy/1", "depthtrace-policy/1":
+		return true
+	}
+	return false
+}
 
 type Policy struct {
 	Format           string  `json:"format"`
@@ -37,7 +48,19 @@ type Policy struct {
 	CountDeletions   bool    `json:"count_deletions"`      // CIGAR D counts as covered
 	MateOverlapOnce  bool    `json:"mate_overlap_once"`    // bases covered by both mates count once
 	MinBaseQuality   int     `json:"min_base_quality"`     // M/=/X bases with quality >= this count (D unaffected)
-	BaseQualUnknown  string  `json:"base_quality_unknown"` // keep | drop: reads without qualities (QUAL "*") while min_base_quality > 0
+	BaseQualUnknown  string  `json:"base_quality_unknown"` // keep | drop | noseq (only those without SEQ): reads without qualities (QUAL "*") while min_base_quality > 0
+	// "first" while mate_overlap_once: the later mate counts nothing before the
+	// end of the earlier one (samtools depth -s); empty: nothing that the
+	// earlier one counts
+	MateOverlapRule string `json:"mate_overlap_rule,omitempty"`
+}
+
+// overlapRule is the value of the item s of a rule: true, false or first.
+func (p *Policy) overlapRule() string {
+	if p.MateOverlapOnce && p.MateOverlapRule != "" {
+		return p.MateOverlapRule
+	}
+	return strconv.FormatBool(p.MateOverlapOnce)
 }
 
 func keepDrop(drop bool) string {
@@ -47,17 +70,81 @@ func keepDrop(drop bool) string {
 	return "keep"
 }
 
+// caseDefinitions states, in every manifest, how the records and positions are
+// counted on which depth programs differ.
+func caseDefinitions() map[string]string {
+	return map[string]string{
+		"missing_sequence": "没有序列（SEQ 为 *，多为次要比对）的记录按 CIGAR 计数，与有序列的记录相同；它也没有碱基质量，设置碱基质量门槛时按 missing_quality 处理",
+		"missing_quality": "没有碱基质量（QUAL 为 *）的记录只在设置碱基质量门槛时特殊：keep（默认）计入全部 M/=/X 碱基，drop 整条去除，noseq 只去除连 SEQ 也没有的记录" +
+			"（samtools depth -q 的做法）；符合其余条件的条数记在 counts 的 base_quality_unknown",
+		"deletions": "CIGAR D 只在规则计入缺失（J）时计入，没有碱基，不看碱基质量门槛（samtools depth -J -q 看缺失后面一个碱基的质量）；N、I、S、H、P 从不计入",
+		"mate_overlap_once": "s：两端都是主比对、互相指向对方的一对记录，后出现的一端不再计入先出现的一端已经计入的位置，先出现的一端在某处是缺失、剪接或低质量碱基时后一端照常计入；" +
+			"s=first（mate_overlap_rule 为 first）：后出现的一端在先出现的一端结束之前一律不计（samtools depth -s 的做法）",
+		"supplementary": "补充比对（0x800）默认计入，不参与配对重叠去重；P 去除次要比对和补充比对（samtools depth -s 只按名字配对，补充比对也参与）",
+	}
+}
+
+// likeSamtools returns the policy whose depth equals that of the samtools
+// command of the recipe at every position, or what stands in the way.
+func likeSamtools(p Policy) (Policy, []string) {
+	var no []string
+	add := func(on bool, what string) {
+		if on {
+			no = append(no, what)
+		}
+	}
+	excl := p.ExcludeFlags
+	if p.Primary {
+		excl |= 0x900
+	}
+	add(p.Unique, "唯一比对")
+	add(p.MinIdentity > 0, "一致度")
+	add(p.MinMapQ > 0 && p.MapQ255 == "drop", "去除 MAPQ=255")
+	add(p.MinBaseQuality > 0 && p.BaseQualUnknown == "drop", "去除无碱基质量")
+	add(p.MinBaseQuality > 0 && p.CountDeletions, "缺失 D 与碱基质量门槛同时用")
+	add(p.MateOverlapOnce && excl&0x900 != 0x900, "配对重叠去重时计入补充比对或次要比对（加上 P 即可相同）")
+	if p.MateOverlapOnce {
+		p.MateOverlapRule = "first"
+	}
+	if p.MinBaseQuality > 0 {
+		p.BaseQualUnknown = "noseq"
+	}
+	return p, no
+}
+
+// noQualRule reads what happens to reads without base qualities.
+func noQualRule(v, field string) (drop, noSeq bool, err error) {
+	switch strings.ToLower(v) {
+	case "", "keep":
+	case "drop":
+		drop = true
+	case "noseq":
+		noSeq = true
+	default:
+		err = fmt.Errorf("%s 只能是 keep、drop 或 noseq", field)
+	}
+	return
+}
+
 // PolicyOf writes a filter out as a policy.
 func PolicyOf(f Filter, name string) Policy {
+	rule := ""
+	if f.NoOverlap && f.OverlapFirst {
+		rule = "first"
+	}
+	noQual := keepDrop(f.NoQualDrop)
+	if f.NoSeqDrop && !f.NoQualDrop {
+		noQual = "noseq"
+	}
 	return Policy{Format: policyFormat, Name: name, ExcludeFlags: int(f.Excl), RequireFlags: int(f.Incl), MinMapQ: f.MinMapQ,
 		MapQ255: keepDrop(f.MapQ255Drop), Unique: f.Unique, Primary: f.Primary, MinIdentity: f.MinIdent,
 		IdentityUnknown: keepDrop(f.NoIdentDrop), MinAlignedLength: f.MinLen, CountDeletions: f.CountDel,
-		MateOverlapOnce: f.NoOverlap, MinBaseQuality: f.MinBaseQ, BaseQualUnknown: keepDrop(f.NoQualDrop)}
+		MateOverlapOnce: f.NoOverlap, MinBaseQuality: f.MinBaseQ, BaseQualUnknown: noQual, MateOverlapRule: rule}
 }
 
 // Filter validates a policy and converts it to the engine's filter.
 func (p Policy) Filter() (Filter, error) {
-	if p.Format != "" && p.Format != policyFormat && p.Format != "bamdepth-policy/1" {
+	if !knownPolicyFormat(p.Format) {
 		return Filter{}, fmt.Errorf("不支持的规则格式 %q（应为 %s）", p.Format, policyFormat)
 	}
 	if p.ExcludeFlags < 0 || p.ExcludeFlags > 0xffff || p.RequireFlags < 0 || p.RequireFlags > 0xffff {
@@ -93,15 +180,66 @@ func (p Policy) Filter() (Filter, error) {
 	if err != nil {
 		return Filter{}, err
 	}
-	dQ, err := drop(p.BaseQualUnknown, "base_quality_unknown")
+	dQ, dSeq, err := noQualRule(p.BaseQualUnknown, "base_quality_unknown")
 	if err != nil {
 		return Filter{}, err
 	}
+	switch p.MateOverlapRule {
+	case "", "first":
+		if p.MateOverlapRule != "" && !p.MateOverlapOnce {
+			return Filter{}, errors.New("mate_overlap_rule 只能与 mate_overlap_once 一起用")
+		}
+	default:
+		return Filter{}, errors.New("mate_overlap_rule 只能是 first，或者不写")
+	}
 	f := Filter{MinMapQ: p.MinMapQ, Excl: uint16(p.ExcludeFlags), Incl: uint16(p.RequireFlags), CountDel: p.CountDeletions,
-		NoOverlap: p.MateOverlapOnce, Unique: p.Unique, Primary: p.Primary, MinIdent: id, MinLen: p.MinAlignedLength,
-		MapQ255Drop: d255, NoIdentDrop: dID, MinBaseQ: p.MinBaseQuality, NoQualDrop: dQ}
+		OverlapFirst: p.MateOverlapRule == "first",
+		NoOverlap:    p.MateOverlapOnce, Unique: p.Unique, Primary: p.Primary, MinIdent: id, MinLen: p.MinAlignedLength,
+		MapQ255Drop: d255, NoIdentDrop: dID, MinBaseQ: p.MinBaseQuality, NoQualDrop: dQ, NoSeqDrop: dSeq}
 	f.normalize()
 	return f, nil
+}
+
+// sensitivityInfo tells how rule B of a sensitivity comparison was made.
+type sensitivityInfo struct {
+	Rule       string   `json:"rule"`
+	MinMapQ    int      `json:"effective_min_mapq"`        // MAPQ threshold in effect (unique implies 1)
+	Dropped    []string `json:"dropped"`                   // fields B sets to "drop" and A keeps
+	AlreadyOff []string `json:"already_dropped,omitempty"` // fields A drops itself
+}
+
+// sensitivityPolicy derives rule B of a sensitivity comparison from rule A:
+// the same rule, with the reads whose attribute cannot be determined dropped
+// for every threshold in effect. Thresholds are taken from the effective
+// filter, not from the fields as written: unique implies MAPQ >= 1, so
+// MAPQ 255 is undeterminable there too. The command line, the viewer and the
+// manifest all go through this function.
+func sensitivityPolicy(pa Policy) (Policy, sensitivityInfo, error) {
+	info := sensitivityInfo{Rule: "B = A，但去除不可判断的 reads", Dropped: []string{}}
+	f, err := pa.Filter()
+	if err != nil {
+		return Policy{}, info, err
+	}
+	_, _, info.MinMapQ = f.flagsAndMapQ()
+	g := f
+	put := func(on bool, was bool, field string, set *bool) {
+		if !on {
+			return
+		}
+		if was {
+			info.AlreadyOff = append(info.AlreadyOff, field)
+		} else {
+			info.Dropped = append(info.Dropped, field)
+		}
+		*set = true
+	}
+	put(info.MinMapQ > 0, f.MapQ255Drop, "mapq255", &g.MapQ255Drop)
+	put(f.MinIdent > 0, f.NoIdentDrop, "identity_unknown", &g.NoIdentDrop)
+	put(f.MinBaseQ > 0, f.NoQualDrop, "base_quality_unknown", &g.NoQualDrop)
+	if len(info.Dropped)+len(info.AlreadyOff) == 0 {
+		return Policy{}, info, errors.New("规则 A 没有会产生不可判断 reads 的条件（MAPQ 门槛或唯一比对、一致度、碱基质量门槛）")
+	}
+	return PolicyOf(g, "B（A 去除不可判断）"), info, nil
 }
 
 // ParsePolicy reads a policy from a JSON file, or from an inline list such
@@ -166,7 +304,13 @@ func ParsePolicy(arg, name string) (Policy, error) {
 		case "J", "count_deletions":
 			p.CountDeletions, err = boolv()
 		case "s", "mate_overlap_once":
-			p.MateOverlapOnce, err = boolv()
+			if p.MateOverlapRule = ""; v == "first" {
+				p.MateOverlapOnce, p.MateOverlapRule = true, v
+			} else {
+				p.MateOverlapOnce, err = boolv()
+			}
+		case "mate_overlap_rule":
+			p.MateOverlapRule = v
 		case "minid", "min_identity":
 			p.MinIdentity, err = strconv.ParseFloat(v, 64)
 		case "minlen", "min_aligned_length":
@@ -225,14 +369,19 @@ func (p Policy) String() string {
 	if p.CountDeletions {
 		parts = append(parts, "计入缺失")
 	}
-	if p.MateOverlapOnce {
+	if p.MateOverlapOnce && p.MateOverlapRule == "first" {
+		parts = append(parts, "配对重叠只计先到的一端")
+	} else if p.MateOverlapOnce {
 		parts = append(parts, "配对重叠计一次")
 	}
 	if p.MinBaseQuality > 0 {
 		parts = append(parts, fmt.Sprintf("碱基质量≥%d", p.MinBaseQuality))
 	}
-	if p.BaseQualUnknown == "drop" {
+	switch p.BaseQualUnknown {
+	case "drop":
 		parts = append(parts, "去除无碱基质量")
+	case "noseq":
+		parts = append(parts, "去除无序列")
 	}
 	if len(parts) == 0 {
 		return "默认规则"

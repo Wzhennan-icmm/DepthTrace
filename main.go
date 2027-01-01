@@ -15,54 +15,76 @@ import (
 	"runtime/pprof"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
-const version = "2.2.1"
-
-// Prefer the current prefix. Explicitly setting a new variable to an empty
-// string must also override an inherited setting from an older installation.
-func depthTraceEnv(key string) string {
-	if v, ok := os.LookupEnv("DEPTHTRACE_" + key); ok {
-		return v
-	}
-	return os.Getenv("DEPTRACE_" + key)
-}
+const version = "2.6.0"
 
 func usage() {
-	fmt.Fprintf(os.Stderr, `DepthTrace %s — 可审计的 BAM 测序深度计算、对比与可视化
+	fmt.Fprintf(os.Stderr, `DepthTrace %s — 可审计的 BAM/CRAM 测序深度计算、对比与可视化
 
 用法:
-  depthtrace                         启动图形界面（浏览器打开）
-  depthtrace gui   [选项] [a.bam ...] 启动图形界面
-  depthtrace depth [选项] -i in.bam   命令行计算深度（输出与 PanDepth 相同格式）
-  depthtrace plot  [选项] -i in.bam   命令行直接出图（SVG / PDF，无需浏览器）
-  depthtrace index [选项] in.bam      为 BAM 建立 .bai/.csi 索引
-  depthtrace compare -i in.bam -R 区域 -A 规则A -B 规则B -o 目录
-                                   两套计数规则逐碱基精确比较：差值、原因组合、阈值翻转、证据
-  depthtrace evidence -manifest 清单 [-R 区间]  回读候选区间，列出计数不同的全部记录
-  depthtrace replay -manifest 清单    按清单复算，分别报告输入身份、数值结果、呈现配置
-  depthtrace verify -manifest 清单    不复算，只核对结果文件与清单摘要（如查看器导出的结果包）
-  depthtrace policy [过滤选项]        把过滤选项写成带版本号的规则 JSON
-  depthtrace recipe -A 规则           写出 samtools depth / mosdepth / PanDepth 的对应命令，列出无对应选项的条件
+  depthtrace                             启动图形界面（浏览器打开）
+  depthtrace gui       [选项] [a.bam ...] 启动图形界面
+
+ 计算
+  depthtrace depth     -i in.bam -o 前缀  计算深度（选项和输出格式与 PanDepth 相同）
+  depthtrace plot      -i in.bam -R 区域  命令行直接出图（SVG / PDF，无需浏览器）
+  depthtrace index     in.bam            为 BAM/CRAM 建立 .bai/.csi/.crai 索引
+
+ 两套规则对比
+  depthtrace compare   -i in.bam -R 区域 -A 规则A -B 规则B -o 目录
+                                         逐碱基精确比较：差值、原因组合、阈值区间、证据，按行与按并集两种合计
+  depthtrace intervals -manifest 清单     阈值状态在哪里改变（BED），附基因和主要原因
+  depthtrace figure    -manifest 清单     对比结果的静态图（SVG / PDF）及其数值表
+  depthtrace evidence  -manifest 清单     回读某个区间，列出计数不同的全部记录
+
+ 更多规则、更多样本、两个文件
+  depthtrace scan      -i in.bam -R 区域 -P 名称:规则 -vary q=10,20 -o 目录
+                                         多规则扫描：低覆盖的结论是否依赖某个参数
+  depthtrace cohort    -l samples.tsv -b 靶区.bed -o 目录
+                                         批量样本 × 靶区矩阵：重复低覆盖的靶区、偏离群体的样本
+  depthtrace bamdiff   -1 a.bam -2 b.bam -R 区域 -o 目录
+                                         同一批 reads 的两份比对结果，逐条 read 比较
+
+ 复现
+  depthtrace replay    -manifest 清单     按清单复算，分别报告记录内容、文件字节、输出结果
+  depthtrace verify    -manifest 清单     不复算，只核对结果文件与清单摘要（如查看器导出的结果包）
+  depthtrace policy    [过滤选项]         把过滤选项写成带版本号的规则 JSON
+  depthtrace recipe    -A 规则            写出 samtools depth / mosdepth / PanDepth 的对应命令，列出无对应选项的条件
+  depthtrace selftest                    在本机核对这个程序：用模拟数据跑一遍全部功能并对照应有的结果
   depthtrace version
 
 运行 "depthtrace <命令> -h" 查看各命令的选项。English help: depthtrace help en，或设置 DEPTHTRACE_LANG=en。
 `, version)
 }
 
-// exit stops a CPU profile (DEPTHTRACE_CPUPROFILE=file, for development) and exits.
+// exit writes the profiles asked for (DEPTHTRACE_CPUPROFILE=file,
+// DEPTHTRACE_MEMPROFILE=file, for development) and exits.
 func exit(code int) {
 	pprof.StopCPUProfile()
+	if p := getenv("MEMPROFILE"); p != "" {
+		if f, err := os.Create(p); err == nil {
+			runtime.GC() // the profile is as of the last collection
+			pprof.Lookup("allocs").WriteTo(f, 0)
+			f.Close()
+		}
+	}
 	os.Exit(code)
 }
 
 func main() {
-	if p := depthTraceEnv("CPUPROFILE"); p != "" {
+	lateGC()
+	if p := getenv("CPUPROFILE"); p != "" {
 		if f, err := os.Create(p); err == nil {
 			pprof.StartCPUProfile(f)
 		}
+	}
+	if getenv("MEMPROFILE") != "" {
+		runtime.MemProfileRate = 4096
 	}
 	args := os.Args[1:]
 	if len(args) == 0 {
@@ -73,25 +95,37 @@ func main() {
 	case "gui", "serve":
 		runGUI(args[1:])
 	case "depth":
-		exit(runDepth(args[1:]))
+		exit(run(runDepth, args[1:]))
 	case "plot":
-		exit(runPlot(args[1:]))
+		exit(run(runPlot, args[1:]))
 	case "index":
-		exit(runIndex(args[1:]))
+		exit(run(runIndex, args[1:]))
 	case "compare":
-		exit(runCompare(args[1:]))
+		exit(run(runCompare, args[1:]))
 	case "evidence":
-		exit(runEvidence(args[1:]))
+		exit(run(runEvidence, args[1:]))
+	case "figure":
+		exit(run(runFigure, args[1:]))
+	case "intervals":
+		exit(run(runIntervals, args[1:]))
+	case "scan":
+		exit(run(runScan, args[1:]))
+	case "cohort":
+		exit(run(runCohort, args[1:]))
+	case "bamdiff":
+		exit(run(runBamdiff, args[1:]))
 	case "replay":
-		exit(runReplay(args[1:]))
+		exit(run(runReplay, args[1:]))
 	case "verify":
-		exit(runVerify(args[1:]))
+		exit(run(runVerify, args[1:]))
 	case "recipe":
-		exit(runRecipe(args[1:]))
+		exit(run(runRecipe, args[1:]))
 	case "policy":
-		exit(runPolicy(args[1:]))
+		exit(run(runPolicy, args[1:]))
+	case "selftest":
+		exit(run(runSelftest, args[1:]))
 	case "version", "-v", "--version":
-		fmt.Println("DepthTrace", version)
+		fmt.Println("depthtrace", version)
 	case "-h", "--help", "help":
 		if english() || (len(args) > 1 && strings.HasPrefix(strings.ToLower(args[1]), "en")) {
 			fmt.Fprintf(os.Stderr, usageEn, version)
@@ -99,8 +133,8 @@ func main() {
 		}
 		usage()
 	default:
-		if strings.HasSuffix(strings.ToLower(args[0]), ".bam") {
-			runGUI(args) // e.g. drag-and-drop BAM files onto the executable
+		if p := strings.ToLower(args[0]); strings.HasSuffix(p, ".bam") || strings.HasSuffix(p, ".cram") {
+			runGUI(args) // e.g. drag-and-drop files onto the executable
 			return
 		}
 		usage()
@@ -115,10 +149,32 @@ func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
 
 // filterFlags are the read filters shared by depth and plot.
 type filterFlags struct {
-	mapq, excl, incl, minLen, bq  *int
-	del, overlap, unique, primary *bool
-	minID                         *float64
-	mapq255, noID, noQual         *string
+	mapq, excl, incl, minLen, bq *int
+	del, unique, primary         *bool
+	overlap                      *overlapFlag
+	minID                        *float64
+	mapq255, noID, noQual        *string
+}
+
+// overlapFlag is the value of -s: a switch, or -s=first.
+type overlapFlag struct{ once, first bool }
+
+func (o *overlapFlag) IsBoolFlag() bool { return true }
+func (o *overlapFlag) String() string {
+	if o.first {
+		return "first"
+	}
+	return strconv.FormatBool(o.once)
+}
+func (o *overlapFlag) Set(v string) (err error) {
+	if o.first = strings.EqualFold(v, "first"); o.first {
+		o.once = true
+		return nil
+	}
+	if o.once, err = strconv.ParseBool(v); err != nil {
+		err = errors.New("-s 不带值，或写 -s=first")
+	}
+	return err
 }
 
 func addFilterFlags(fs *flag.FlagSet) *filterFlags {
@@ -127,7 +183,7 @@ func addFilterFlags(fs *flag.FlagSet) *filterFlags {
 		excl:    fs.Int("x", 1796, "排除含有这些 FLAG 位的 reads"),
 		incl:    fs.Int("incl", 0, "只保留含有全部这些 FLAG 位的 reads"),
 		del:     fs.Bool("J", false, "缺失 (CIGAR D) 位点也计入深度（同 samtools depth -J）"),
-		overlap: fs.Bool("s", false, "配对 reads 重叠区域只计一次（同 samtools depth -s）"),
+		overlap: new(overlapFlag),
 		unique: fs.Bool("u", false, "只用唯一比对的 reads：去掉 MAPQ=0、次要比对，以及比对软件标为多重比对的 reads\n"+
 			"（NH>1、XS≥AS、X0>1、XT:A:R）；更严格可同时提高 -q"),
 		primary: fs.Bool("P", false, "每条 read 只用最优比对（主比对）：排除次要比对 0x100 和补充比对 0x800，三代测序常用"),
@@ -137,9 +193,11 @@ func addFilterFlags(fs *flag.FlagSet) *filterFlags {
 		mapq255: fs.String("mapq255", "keep", "MAPQ=255 表示“比对质量不可用”（SAM 规范）。设置了 MAPQ 门槛（-q>0 或 -u）时这类 reads\n"+
 			"keep = 保留（如 STAR 用 255 表示唯一比对）或 drop = 去除；两种情况都会计数并提示"),
 		noID:   fs.String("noid", "keep", "设置 -minid 时无法计算一致度的 reads（无 NM、=/X 或 de）: keep 保留 或 drop 去除；都会计数并提示"),
-		bq:     fs.Int("bq", 0, "最小碱基质量：M/=/X 中质量低于此值的碱基不计入深度（同 samtools depth -q；缺失 D 不受影响）"),
-		noQual: fs.String("noqual", "keep", "设置 -bq 时没有碱基质量（QUAL 为 *）的 reads: keep 保留（全部碱基计入）或 drop 去除；都会计数并提示"),
+		bq:     fs.Int("bq", 0, "最小碱基质量：M/=/X 中质量低于此值的碱基不计入深度；缺失 D 没有碱基，不受影响"),
+		noQual: fs.String("noqual", "keep", "设置 -bq 时没有碱基质量（QUAL 为 *）的 reads: keep 保留（全部碱基计入），drop 去除，noseq 只去除连 SEQ 也没有的（与 samtools depth -q 相同）；都会计数并提示"),
 	}
+	fs.Var(f.overlap, "s", "配对 reads 的重叠处只计一次：文件中先出现的一端保留它实际计入的碱基。\n"+
+		"-s=first：后出现的一端在先出现的一端结束之前一律不计，与 samtools depth -s 相同")
 	fs.BoolVar(f.unique, "unique", false, "同 -u")
 	fs.BoolVar(f.primary, "primary", false, "同 -P")
 	return f
@@ -176,35 +234,48 @@ func (f *filterFlags) filter() (Filter, error) {
 	if err != nil {
 		return Filter{}, err
 	}
-	dQ, err := drop(*f.noQual, "-noqual")
+	dQ, dSeq, err := noQualRule(*f.noQual, "-noqual")
 	if err != nil {
 		return Filter{}, err
 	}
-	flt := Filter{MinMapQ: *f.mapq, Excl: uint16(*f.excl), Incl: uint16(*f.incl), CountDel: *f.del, NoOverlap: *f.overlap,
+	flt := Filter{MinMapQ: *f.mapq, Excl: uint16(*f.excl), Incl: uint16(*f.incl), CountDel: *f.del, NoOverlap: f.overlap.once, OverlapFirst: f.overlap.first,
 		Unique: *f.unique, Primary: *f.primary, MinIdent: id, MinLen: *f.minLen, MapQ255Drop: d255, NoIdentDrop: dID,
-		MinBaseQ: *f.bq, NoQualDrop: dQ}
+		MinBaseQ: *f.bq, NoQualDrop: dQ, NoSeqDrop: dSeq}
 	flt.normalize()
 	return flt, nil
 }
 
+// parseArgs parses options and files in any order: "index a.bam -t 4" and
+// "index -t 4 a.bam" are the same. It returns the files.
+func parseArgs(fs *flag.FlagSet, args []string) (files []string) {
+	for {
+		fs.Parse(args)
+		if args = fs.Args(); len(args) == 0 {
+			return files
+		}
+		files, args = append(files, args[0]), args[1:]
+	}
+}
+
 // addThreadsFlag registers -t and its alias -threads; 0 means all CPU cores.
 func addThreadsFlag(fs *flag.FlagSet) *int {
-	t := fs.Int("t", 0, fmt.Sprintf("线程数，0 = 全部 CPU 核（本机 %d 个）；限制后 CPU 占用不超过这么多个核", runtime.NumCPU()))
+	t := fs.Int("t", 0, fmt.Sprintf("线程数，0 = 可用的全部 CPU 核（%s）；限制后 CPU 占用不超过这么多个核", coresText()))
 	fs.IntVar(t, "threads", 0, "同 -t")
 	return t
 }
 
 var procs0 = runtime.GOMAXPROCS(0)
 
-// resolveThreads turns a -t value into a worker count: 0 = all cores, at
-// most 4 per core (each worker holds its own buffers).
+// resolveThreads turns a -t value into a worker count: 0 = all cores that a
+// container or job may use, at most 4 per core (each worker holds its own
+// buffers).
 func resolveThreads(t int) (int, error) {
 	n := runtime.NumCPU()
 	switch {
 	case t < 0:
 		return 0, errors.New("线程数不能为负数（0 表示全部 CPU 核）")
 	case t == 0:
-		return n, nil
+		return limits().threads, nil
 	case t > 4*n:
 		return 4 * n, nil
 	}
@@ -213,7 +284,16 @@ func resolveThreads(t int) (int, error) {
 
 // setProcs keeps the process within t cores, so -t also bounds the work
 // outside the workers (output compression, garbage collection).
-func setProcs(t int) { runtime.GOMAXPROCS(max(1, min(t, procs0))) }
+func setProcs(t int) {
+	n := max(1, min(t, procs0))
+	runtime.GOMAXPROCS(n)
+	procsNow.Store(int32(n))
+}
+
+// procsNow is the number of cores in use.
+var procsNow atomic.Int32
+
+func init() { procsNow.Store(int32(procs0)) }
 
 // useThreads resolves *t in place and applies it to the process.
 func useThreads(t *int) error {
@@ -224,8 +304,13 @@ func useThreads(t *int) error {
 	if *t > n {
 		fmt.Fprintf(os.Stderr, "注意: -t %d 超过 CPU 核数的 4 倍，已改为 %d\n", *t, n)
 	}
+	if q := limits().quota; q > 0 && *t > q {
+		fmt.Fprintf(os.Stderr, "提示: 容器配额只有 %d 个 CPU，-t %d 不会更快；不写 -t 时按配额取线程数\n", q, *t)
+	}
+	applyMemoryLimit()
 	*t = n
 	setProcs(n)
+	cramSliceCache.limit = int64(max(*t, 2)) << 23 // the slices that neighbouring tasks share
 	return nil
 }
 
@@ -262,9 +347,11 @@ func warnUndetermined(noIdent, mapq255, noQual uint64, f Filter) {
 		fmt.Fprintf(os.Stderr, "注意: %d 条 reads 的 MAPQ=255（比对质量不可用），设置了 MAPQ 门槛，已%s\n", mapq255, act)
 	}
 	if noQual > 0 {
-		act := "保留，全部碱基计入（-noqual drop 可去除）"
+		act := "保留，全部碱基计入（-noqual drop 可去除；samtools depth -q 不计其中没有 SEQ 的，用 -noqual noseq 与它相同）"
 		if f.NoQualDrop {
 			act = "按 -noqual drop 去除"
+		} else if f.NoSeqDrop {
+			act = "按 -noqual noseq 去除其中没有 SEQ 的"
 		}
 		fmt.Fprintf(os.Stderr, "注意: %d 条 reads 没有碱基质量（QUAL 为 *），设置了 -bq，已%s\n", noQual, act)
 	}
@@ -275,17 +362,35 @@ func signalContext() (context.Context, context.CancelFunc) {
 }
 
 func ensureIndex(ctx context.Context, bf *BamFile, threads int, save bool) error {
+	if bf.Warn != "" {
+		fmt.Fprintln(os.Stderr, "注意:", bf.Warn)
+	}
+	if bf.cutShort != nil {
+		return bf.cutShort
+	}
+	note := bf.IdxNote
+	if note != "" {
+		fmt.Fprintln(os.Stderr, "提示:", note)
+	}
 	if bf.index() != nil {
+		if indexCheck == "full" {
+			return bf.fullCheck(ctx, threads)
+		}
 		return nil
 	}
-	if bf.IdxNote != "" {
-		fmt.Fprintln(os.Stderr, "提示:", bf.IdxNote)
+	if note == "" {
+		fmt.Fprintf(os.Stderr, "%s 没有索引，正在扫描建立索引…\n", bf.Name)
 	}
-	fmt.Fprintf(os.Stderr, "%s 没有可用索引，正在扫描建立索引…\n", bf.Name)
 	t0 := time.Now()
 	ix, err := bf.BuildIndex(ctx, threads, nil)
 	if err != nil {
 		return err
+	}
+	if len(bf.rejected) > 0 { // index files that do not fit stay as they are, and get no other beside them
+		bf.setIndex(ix, "", ix.Kind, note)
+		fmt.Fprintf(os.Stderr, "已按 %s 的内容重新建立索引（%s，%.1fs），只在内存中使用；运行 depthtrace index %s 可更新索引文件\n",
+			bf.Name, ix.Kind, time.Since(t0).Seconds(), shellQuote(bf.Path))
+		return nil
 	}
 	path := ""
 	if save {
@@ -295,7 +400,7 @@ func ensureIndex(ctx context.Context, bf *BamFile, threads int, save bool) error
 			path = ""
 		}
 	}
-	bf.setIndex(ix, path, ix.Kind, "")
+	bf.setIndex(ix, path, ix.Kind, note)
 	fmt.Fprintf(os.Stderr, "索引完成 (%s, %.1fs) %s\n", ix.Kind, time.Since(t0).Seconds(), path)
 	return nil
 }
@@ -303,66 +408,147 @@ func ensureIndex(ctx context.Context, bf *BamFile, threads int, save bool) error
 func runIndex(args []string) int {
 	fs := flag.NewFlagSet("index", flag.ExitOnError)
 	threads := addThreadsFlag(fs)
-	csi := fs.Bool("c", false, "强制生成 CSI 索引")
+	csi := fs.Bool("c", false, "BAM 强制生成 CSI 索引")
+	check := fs.Bool("check", false, "不建立索引，只把已有的索引文件与数据文件的全部记录逐条核对；有不符的，退出码为 1")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "用法: depthtrace index [-t 线程] [-c] in.bam [更多.bam]")
+		fmt.Fprintln(os.Stderr, "用法: depthtrace index [-t 线程] [-c] in.bam [更多.bam 或 .cram]\n      depthtrace index -check in.bam [更多.bam 或 .cram]")
 		fs.PrintDefaults()
 	}
 	localize(fs, "index")
-	fs.Parse(args)
-	if fs.NArg() == 0 {
+	files := parseArgs(fs, args)
+	if len(files) == 0 {
 		fs.Usage()
 		return 2
 	}
 	if err := useThreads(threads); err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 2
 	}
 	ctx, cancel := signalContext()
 	defer cancel()
-	for _, p := range fs.Args() {
+	code := 0
+	for _, p := range files {
 		bf, err := OpenBam(p)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
-			return 1
-		}
-		t0 := time.Now()
-		ix, err := bf.BuildIndex(ctx, *threads, nil)
-		if err == nil && *csi && ix.Kind == "BAI" {
-			ix = baiToCSI(ix)
+		if err == nil {
+			var ok bool
+			if ok, err = indexFile(ctx, bf, *threads, *csi, *check); !ok {
+				code = 1
+			}
+			bf.Close()
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
+			printError(err)
 			return 1
 		}
-		out := p + "." + strings.ToLower(ix.Kind)
-		if err := ix.WriteIndex(out); err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
-			return 1
-		}
-		fmt.Fprintf(os.Stderr, "%s  (%.1fs)\n", out, time.Since(t0).Seconds())
-		bf.Close()
 	}
-	return 0
+	return code
+}
+
+// indexFile makes the index of a file. Other index files beside it that do
+// not fit are renewed as well: programs would go on to use them. With check
+// nothing is written.
+func indexFile(ctx context.Context, bf *BamFile, threads int, csi, check bool) (ok bool, err error) {
+	t0 := time.Now()
+	var ixs []*Index
+	paths, why, err := bf.otherIndexes(&ixs)
+	if err != nil {
+		return false, err
+	}
+	if check && len(paths) == 0 {
+		fmt.Fprintf(os.Stderr, "%s: 没有索引文件\n", bf.Path)
+		return false, nil
+	}
+	var own *Index
+	var wrong []error
+	if bf.cram != nil && !check { // the headers of the slices are enough for an index
+		if own, err = bf.BuildIndex(ctx, threads, nil); err == nil {
+			wrong = bf.compareCrai(own, ixs)
+		}
+	} else {
+		own, wrong, err = bf.checkAll(ctx, ixs, threads, nil)
+	}
+	if err != nil {
+		return false, err
+	}
+	k := 0
+	for i := range paths { // those that could be read have been compared
+		if why[i] == nil {
+			why[i], k = wrong[k], k+1
+		}
+	}
+	if check {
+		ok = true
+		for i, p := range paths {
+			if why[i] != nil {
+				ok = false
+				fmt.Fprintf(os.Stderr, "%s: 不符：%s\n", p, strings.TrimPrefix(why[i].Error(), "索引"))
+			} else {
+				fmt.Fprintf(os.Stderr, "%s: 与 %s 的全部记录相符\n", p, bf.Name)
+			}
+		}
+		fmt.Fprintf(os.Stderr, "%s  (%.1fs)\n", bf.Path, time.Since(t0).Seconds())
+		return ok, nil
+	}
+	first := own
+	if csi && own.Kind == "BAI" {
+		first = baiToCSI(own)
+	}
+	path := bf.Path + "." + strings.ToLower(first.Kind)
+	if err := first.WriteIndex(path); err != nil {
+		return false, err
+	}
+	fmt.Fprintf(os.Stderr, "%s  (%.1fs)\n", path, time.Since(t0).Seconds())
+	for i, p := range paths {
+		if p == path || why[i] == nil {
+			continue
+		}
+		ix := own
+		if strings.HasSuffix(p, ".csi") && own.Kind == "BAI" {
+			ix = baiToCSI(own)
+		}
+		if !strings.HasSuffix(p, "."+strings.ToLower(ix.Kind)) { // too long for BAI
+			fmt.Fprintf(os.Stderr, "注意: %s 与 %s 不符，也不适用于这个文件，请删除\n", p, bf.Name)
+			continue
+		}
+		if err := ix.WriteIndex(p); err != nil {
+			return false, err
+		}
+		fmt.Fprintf(os.Stderr, "%s  原来的与 %s 不符（%s），已一并更新\n", p, bf.Name, strings.TrimPrefix(why[i].Error(), "索引"))
+	}
+	return true, nil
+}
+
+// otherIndexes returns the index files beside a file, and why some of them
+// cannot be used; the others are read into ixs.
+func (bf *BamFile) otherIndexes(ixs *[]*Index) (paths []string, why []error, err error) {
+	for _, p := range indexCandidates(bf.Path, bf.cram != nil) {
+		if _, err := os.Stat(p); err != nil || p == bf.Path {
+			continue
+		}
+		ix, err := bf.readIndex(p)
+		if err == nil {
+			own := ix.ownSpans
+			if err = bf.fits(ix); err == nil && ix.ownSpans && !own {
+				err = errors.New("一部分切片的范围比其中的剪接比对短（samtools 由 MD 标签推出参考序列时的问题）")
+			}
+		}
+		if errors.Is(err, errCutShort) {
+			return nil, nil, err
+		}
+		paths, why = append(paths, p), append(why, err)
+		if err == nil {
+			*ixs = append(*ixs, ix)
+		}
+	}
+	return
 }
 
 // baiToCSI converts a BAI-style index (min_shift 14, depth 5) into CSI form.
 func baiToCSI(ix *Index) *Index {
-	c := &Index{Kind: "CSI", MinShift: 14, Depth: 5, Refs: ix.Refs, NoCoor: ix.NoCoor}
+	c := &Index{Kind: "CSI", MinShift: 14, Depth: 5, Refs: slices.Clone(ix.Refs), NoCoor: ix.NoCoor, own: ix.own}
 	for t := range c.Refs {
-		ri := &c.Refs[t]
-		ri.Loff = make(map[uint32]uint64, len(ri.Bins))
-		for bin := range ri.Bins {
-			l := uint(0)
-			for x := int64(bin); x > 0; x = (x - 1) >> 3 {
-				l++
-			}
-			bot := (int64(bin) - binFirst(l)) << (3 * (5 - l))
-			if bot < int64(len(ri.Lin)) {
-				ri.Loff[bin] = ri.Lin[bot]
-			}
-		}
-		ri.Lin = nil
+		c.Refs[t].Bins = slices.Clone(c.Refs[t].Bins)
+		c.Refs[t].linToLoff(5)
 	}
 	return c
 }
@@ -391,7 +577,7 @@ func createOut(path string, plain bool, threads int) (io.WriteCloser, func() err
 
 func runDepth(args []string) int {
 	fs := flag.NewFlagSet("depth", flag.ExitOnError)
-	in := fs.String("i", "", "输入 BAM 文件（坐标排序；有 .bai/.csi 索引时多线程并行）")
+	in := fs.String("i", "", "输入 BAM 或 CRAM 文件（坐标排序；没有索引时先建立索引）")
 	prefix := fs.String("o", "", "输出文件前缀")
 	win := fs.Int64("w", 0, "窗口大小 (bp)，输出 前缀.win.stat.gz（同 bedtools makewindows -w）")
 	step := fs.Int64("step", 0, "窗口步长 (bp)，同 bedtools makewindows -s：小于 -w 时为重叠的滑动窗口；默认等于 -w")
@@ -405,7 +591,8 @@ func runDepth(args []string) int {
 	feature := fs.String("f", "CDS", "-g 统计的特征类型: CDS 或 exon（同 PanDepth -f）")
 	geneLevel := fs.Bool("gene", false, "-g 按基因合并所有转录本（默认与 PanDepth 相同，每个转录本一行）")
 	threads := addThreadsFlag(fs)
-	ref := fs.String("r", "", "参考基因组 FASTA（配合 -c 计算窗口 GC 含量）")
+	addIndexFlag(fs)
+	ref := fs.String("r", "", "参考基因组 FASTA：配合 -c 计算窗口 GC 含量；输入为 CRAM 且用 -minid 时也需要（核对 MD5）")
 	gc := fs.Bool("c", false, "在窗口输出中增加 GC(%) 列（需要 -r）")
 	format := fs.String("fmt", "pandepth", "窗口输出格式: pandepth | bedgraph | detail")
 	stdout := fs.Bool("stdout", false, "把主要结果（窗口>位点>染色体统计）以文本写到标准输出")
@@ -420,9 +607,8 @@ func runDepth(args []string) int {
 		fs.PrintDefaults()
 	}
 	localize(fs, "depth")
-	fs.Parse(args)
-	if *in == "" && fs.NArg() > 0 {
-		*in = fs.Arg(0)
+	if files := parseArgs(fs, args); *in == "" && len(files) > 0 {
+		*in = files[0]
 	}
 	if *in == "" || (*prefix == "" && !*stdout) {
 		fs.Usage()
@@ -434,19 +620,20 @@ func runDepth(args []string) int {
 	}
 	flt, err := ff.filter()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 2
 	}
 	if err := checkStep(*win, *step, *format == "bedgraph"); err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 2
 	}
+	inputRefPath = *ref
 	if err := useThreads(threads); err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 2
 	}
 	if err := setZLevel(*zlevel); err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 2
 	}
 	if *profFlag {
@@ -458,12 +645,12 @@ func runDepth(args []string) int {
 	t0 := time.Now()
 	bf, err := OpenBam(*in)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 1
 	}
 	defer bf.Close()
 	if err := ensureIndex(ctx, bf, *threads, true); err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 1
 	}
 	o := &ExportOpts{Files: []*BamFile{bf}, Bin: *win, Step: *step, WinFmt: *format, Threads: *threads, Filter: flt}
@@ -474,7 +661,7 @@ func runDepth(args []string) int {
 			}
 			reg, err := bf.ParseRegion(r)
 			if err != nil {
-				fmt.Fprintln(os.Stderr, "错误:", err)
+				printError(err)
 				return 2
 			}
 			o.Regions = append(o.Regions, reg)
@@ -488,7 +675,7 @@ func runDepth(args []string) int {
 	var bedRegs []Region
 	if *bed != "" {
 		if bedRegs, err = ReadBed(bf, *bed); err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
+			printError(err)
 			return 1
 		}
 	}
@@ -537,11 +724,11 @@ func runDepth(args []string) int {
 		}
 	}
 	if missing > 0 {
-		fmt.Fprintf(os.Stderr, "提示: %d 个基因/转录本所在的染色体不在 BAM 中，已跳过\n", missing)
+		fmt.Fprintf(os.Stderr, "提示: %d 个基因/转录本所在的染色体不在输入文件中，已跳过\n", missing)
 	}
 	if *gc {
 		if o.GC, err = OpenFasta(*ref); err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
+			printError(err)
 			return 1
 		}
 	}
@@ -567,7 +754,7 @@ func runDepth(args []string) int {
 		p := *prefix + suffix + ext
 		w, cl, err := createOut(p, *plain, *threads)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
+			printError(err)
 			os.Exit(1)
 		}
 		closers = append(closers, cl)
@@ -577,17 +764,17 @@ func runDepth(args []string) int {
 	if *stdout {
 		switch {
 		case *win > 0:
-			o.WinOut = os.Stdout
+			o.WinOut = textOut
 		case o.Site > 0:
-			o.SiteOut = os.Stdout
+			o.SiteOut = textOut
 		case *gff != "":
-			geneOut = os.Stdout
+			geneOut = textOut
 			o.ChrStat = false
 		case *bed != "" || regionStat:
-			bedOut = os.Stdout
+			bedOut = textOut
 			o.ChrStat = false
 		default:
-			o.ChrOut = os.Stdout
+			o.ChrOut = textOut
 		}
 	} else {
 		if *win > 0 {
@@ -630,7 +817,7 @@ func runDepth(args []string) int {
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 1
 	}
 	for _, p := range outputs {
@@ -647,11 +834,12 @@ func runDepth(args []string) int {
 		m.Params = map[string]any{"window": *win, "step": *step, "format": *format, "sites": o.Site, "bed": *bed, "annotation": *gff,
 			"feature": *feature, "gene_level": *geneLevel, "gc": *gc}
 		m.Counts = map[string]uint64{"identity_unknown": o.NoIdent.Load(), "mapq255": o.MapQ255.Load(), "base_quality_unknown": o.NoQual.Load()}
+		m.Definitions = caseDefinitions()
 		for _, p := range outputs {
 			m.addOutput(p, "")
 		}
 		if err := m.write(*manifest); err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
+			printError(err)
 			return 1
 		}
 		fmt.Fprintln(os.Stderr, "清单:", *manifest)
@@ -736,7 +924,7 @@ func writeGeneStat(w io.Writer, rows []StatRow, res []acc) error {
 func runPlot(args []string) int {
 	fs := flag.NewFlagSet("plot", flag.ExitOnError)
 	var ins, regs multiFlag
-	fs.Var(&ins, "i", "输入 BAM（可多次，每个样本一条轨道）")
+	fs.Var(&ins, "i", "输入 BAM 或 CRAM（可多次，每个样本一条轨道）")
 	fs.Var(&regs, "R", "要画的区域，如 chr1:1,000,000-1,200,000（可多次或逗号分隔）")
 	bedF := fs.String("b", "", "BED 文件：每行画一张图，第 4 列作为图名")
 	genesF := fs.String("G", "", "按基因出图：基因名/ID，逗号分隔，或 @文件（每行一个）；需要 -g")
@@ -761,9 +949,10 @@ func runPlot(args []string) int {
 	lang := fs.String("lang", "zh", "图中文字: zh | en（PDF 固定为 en）")
 	colors := fs.String("colors", "", "各样本颜色，逗号分隔，如 #257de0,#f47230")
 	names := fs.String("names", "", "各样本显示名，逗号分隔（默认取 @RG SM 或文件名）")
-	ref := fs.String("r", "", "参考基因组 FASTA（配合 -c 画 GC 含量轨道）")
+	ref := fs.String("r", "", "参考基因组 FASTA：配合 -c 画 GC 含量轨道；输入为 CRAM 且用 -minid 时也需要（核对 MD5）")
 	gc := fs.Bool("c", false, "画 GC 含量轨道（需要 -r）")
-	title := fs.String("title", "", "图下方的说明文字（默认为区域和过滤条件）")
+	title := fs.String("title", "", "图下方的说明文字（默认为分箱、过滤条件和程序版本）")
+	letters := fs.Bool("letters", false, "在各个分图左侧标 a、b、c（投稿用）")
 	text := fs.String("text", "auto", "同时输出每张图所有碱基的深度（含 0）: auto（区域 ≤1 Mb 写 .depth.txt，\n"+
 		"更长写 .depth.txt.gz）| txt | gz | no")
 	zlevel := addZLevelFlag(fs)
@@ -771,6 +960,7 @@ func runPlot(args []string) int {
 	cacheMB := fs.Int("cache", 64, "解压块缓存 (MB)：多张图的区域重叠或很近时，不再重复解压同一 BGZF 块（区域互不相干时不使用）；0 = 关闭")
 	ff := addFilterFlags(fs)
 	threads := addThreadsFlag(fs)
+	addIndexFlag(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "用法: depthtrace plot -i a.bam [-i b.bam] (-R 区域 | -b 区域.bed | -G 基因 -g 注释.gff) [-o 输出] [选项]")
 		fmt.Fprintln(os.Stderr, "例:   depthtrace plot -i a.bam -i b.bam -R chr1:1M-2M -o fig.svg")
@@ -778,8 +968,7 @@ func runPlot(args []string) int {
 		fs.PrintDefaults()
 	}
 	localize(fs, "plot")
-	fs.Parse(args)
-	ins = append(ins, fs.Args()...)
+	ins = append(ins, parseArgs(fs, args)...)
 	if len(ins) == 0 || (len(regs) == 0 && *bedF == "" && *genesF == "") {
 		fs.Usage()
 		return 2
@@ -795,7 +984,7 @@ func runPlot(args []string) int {
 	}
 	flt, err := ff.filter()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 2
 	}
 	if *theme != "dark" {
@@ -806,29 +995,32 @@ func runPlot(args []string) int {
 	}
 	ctx, cancel := signalContext()
 	defer cancel()
+	inputRefPath = *ref
 	if err := useThreads(threads); err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 2
 	}
 	if err := setZLevel(*zlevel); err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 2
 	}
 	if *profFlag {
 		prof.enable()
 	}
 	o := &plotOpts{Bin: *bin, Step: *step, Style: *style, Smooth: *smooth, Width: max(*width, 400), TrackH: *height, Layout: *layout,
-		YMode: *ymode, YMax: *ymax, Log: *logY, Env: *env, MeanLine: !*noMean, Theme: *theme, Lang: *lang, Threads: *threads,
+		YMode: *ymode, YMax: *ymax, Log: *logY, Env: *env, MeanLine: !*noMean, Letters: *letters, Theme: *theme, Lang: *lang, Threads: *threads,
 		Filter: flt}
-	for _, p := range ins {
-		bf, err := OpenBam(p)
+	files := openAhead(ins)
+	defer files.stop()
+	for i := range ins {
+		bf, err := files.get(i)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
+			printError(err)
 			return 1
 		}
 		defer bf.Close()
 		if err := ensureIndex(ctx, bf, *threads, true); err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
+			printError(err)
 			return 1
 		}
 		o.Files = append(o.Files, bf)
@@ -848,7 +1040,7 @@ func runPlot(args []string) int {
 	}
 	if *gc {
 		if o.Fasta, err = OpenFasta(*ref); err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
+			printError(err)
 			return 1
 		}
 	}
@@ -860,7 +1052,7 @@ func runPlot(args []string) int {
 			}
 			reg, err := f0.ParseRegion(r)
 			if err != nil {
-				fmt.Fprintln(os.Stderr, "错误:", err)
+				printError(err)
 				return 2
 			}
 			regions = append(regions, plotRegion{Tid: reg.Tid, Start: reg.Start, End: reg.End, Name: r})
@@ -869,7 +1061,7 @@ func runPlot(args []string) int {
 	if *bedF != "" {
 		bed, err := ReadBed(f0, *bedF)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
+			printError(err)
 			return 1
 		}
 		for _, r := range bed {
@@ -889,7 +1081,7 @@ func runPlot(args []string) int {
 		if strings.HasPrefix(*genesF, "@") {
 			b, err := os.ReadFile((*genesF)[1:])
 			if err != nil {
-				fmt.Fprintln(os.Stderr, "错误:", err)
+				printError(err)
 				return 1
 			}
 			list = strings.Fields(string(b))
@@ -908,7 +1100,7 @@ func runPlot(args []string) int {
 			g := &o.Annot.Genes[hits[0]]
 			tid, ok := f0.RefID(g.Chrom)
 			if !ok {
-				fmt.Fprintf(os.Stderr, "提示: BAM 中没有 %s 所在的 %s，已跳过\n", q, g.Chrom)
+				fmt.Fprintf(os.Stderr, "提示: 输入文件中没有 %s 所在的 %s，已跳过\n", q, g.Chrom)
 				continue
 			}
 			p := int64(math.Max(100, float64(g.End-g.Start)*(*pad)))
@@ -941,7 +1133,7 @@ func runPlot(args []string) int {
 		return 2
 	}
 	if err := checkStep(*bin, *step, false); err != nil {
-		fmt.Fprintln(os.Stderr, "错误:", err)
+		printError(err)
 		return 2
 	}
 	lo := strings.ToLower(*out)
@@ -956,7 +1148,7 @@ func runPlot(args []string) int {
 			}
 		}
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			fmt.Fprintln(os.Stderr, "错误:", err)
+			printError(err)
 			return 1
 		}
 	}
@@ -1031,9 +1223,9 @@ func runPlot(args []string) int {
 					}
 					tt := *title
 					if tt == "" {
-						tt = plotTitle(&oo, pd, r.Name, lang)
+						tt = plotCaption(&oo, pd, lang)
 					}
-					err = os.WriteFile(path, renderPlot(&oo, pd, tt, r.HL, ext), 0o644)
+					err = os.WriteFile(path, renderPlot(&oo, pd, r.Name, tt, r.HL, ext), 0o644)
 				}
 				wins[i], texts[i] = ff.win, ff.site
 				outs[i] <- figOut{pd: pd, path: path, err: err}
@@ -1044,7 +1236,7 @@ func runPlot(args []string) int {
 		fo := <-outs[i]
 		if fo.err != nil {
 			cancel2()
-			fmt.Fprintln(os.Stderr, "错误:", fo.err)
+			printError(fo.err)
 			return 1
 		}
 		for _, t := range fo.pd.tracks {
@@ -1057,7 +1249,7 @@ func runPlot(args []string) int {
 	}
 	if !single && len(regions) > 1 {
 		var b strings.Builder
-		b.WriteString(`<!doctype html><meta charset="utf-8"><title>DepthTrace plots</title><style>body{font-family:system-ui,sans-serif;margin:20px;background:#f6f6f6}figure{background:#fff;margin:0 0 16px;padding:8px;border:1px solid #ddd;border-radius:8px}img{max-width:100%}figcaption{color:#555;font-size:13px;margin-bottom:6px}</style>` + "\n")
+		b.WriteString(`<!doctype html><meta charset="utf-8"><title>depthtrace plots</title><style>body{font-family:system-ui,sans-serif;margin:20px;background:#f6f6f6}figure{background:#fff;margin:0 0 16px;padding:8px;border:1px solid #ddd;border-radius:8px}img{max-width:100%}figcaption{color:#555;font-size:13px;margin-bottom:6px}</style>` + "\n")
 		for i, p := range written {
 			rel := filepath.Base(p)
 			link := ""

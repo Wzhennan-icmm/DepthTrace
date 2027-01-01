@@ -41,7 +41,7 @@ header.bar{padding:8px 12px}
 .chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 .chip .x{border:0;background:transparent;width:20px;height:20px;border-radius:10px;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center}
 .chip .x:hover{background:var(--hover);color:var(--ink)}
-.badge{font-size:11px;border-radius:4px;padding:0 5px;line-height:17px;color:var(--ink2);border:1px solid var(--border)}
+.badge{font-size:11px;border-radius:4px;padding:0 5px;line-height:17px;color:var(--ink2);border:1px solid var(--border);white-space:nowrap;flex:none}
 .badge.warn{color:var(--warn);border-color:currentColor}
 .badge.link{cursor:pointer;color:var(--accent-ink);border-color:var(--accent)}
 #locus{width:220px;font-variant-numeric:tabular-nums}
@@ -141,11 +141,16 @@ table.stats .lk{display:inline-block;width:14px;height:3px;border-radius:2px;ver
 #ac .sec{color:var(--ink2);font-size:11px;padding:6px 10px 2px;cursor:default}
 #ac .sec:hover{background:transparent}
 @media (max-width:1600px){.brand small{display:none}#pathIn{width:120px!important}.chip{max-width:200px}header.bar{gap:6px}}
-@media (max-width:1320px){#pathIn{display:none}.chip{max-width:170px}}
+@media (max-width:1500px){#styleLbl{display:none}#locus{width:176px}}
+@media (max-width:1320px){#pathIn{display:none}.chip{max-width:200px}#toolbar{gap:6px}#toolbar .btn{padding:0 7px}#toolbar .grp{gap:4px}#locus{width:160px}#binVal{width:54px}#mapq{width:40px}}
 kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:11px;font-family:inherit}
 .help td{padding:3px 10px 3px 0;vertical-align:top}
 .muted{color:var(--ink2)}
-#cmpWrap{padding:6px 10px;overflow:auto}
+#cmpWrap,#anaWrap{padding:6px 10px;overflow:auto}
+.flbox{max-height:230px;overflow:auto;border:1px solid var(--border);border-radius:6px}
+.flbox tbody tr:hover{background:var(--hover)}.flbox tr.sel{background:var(--accent-wash)}
+#anaWrap h5{margin:10px 0 4px;font-size:12px}#anaWrap table.stats td.n{text-align:right;font-variant-numeric:tabular-nums}
+#anaWrap img{display:block;margin-top:8px}
 #cmpWrap h5{margin:10px 0 4px;font-size:12px}
 #cmpWrap .kv{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px}
 #cmpWrap .kv b{font-variant-numeric:tabular-nums}
@@ -159,11 +164,11 @@ kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;pad
 <body>
 <header class="bar">
   <div class="brand">DepthTrace<small id="ver"></small></div>
-  <button class="btn primary" id="addBtn" title="浏览并打开 BAM 文件">＋ 添加 BAM</button>
-  <input class="field" id="pathIn" placeholder="或粘贴 BAM 路径后回车" style="width:170px">
+  <button class="btn primary" id="addBtn" title="浏览并打开 BAM 或 CRAM 文件">＋ 添加 BAM/CRAM</button>
+  <input class="field" id="pathIn" placeholder="或粘贴文件路径后回车" style="width:170px">
   <div id="files"></div>
   <button class="btn" id="annotBtn" title="加载基因注释 GFF3 / GTF / BED：显示基因结构、按基因名跳转、按基因统计深度">基因注释</button>
-  <button class="btn" id="refBtn" title="加载参考基因组 FASTA，用于 GC 含量">参考基因组</button>
+  <button class="btn" id="refBtn" title="加载参考基因组 FASTA：用于 GC 含量；打开 CRAM 时，用到序列的步骤（一致度、reads 证据）也需要它">参考基因组</button>
   <button class="btn" id="dispBtn">显示 ▾</button>
   <button class="btn" id="expBtn">导出 ▾</button>
   <div class="seg" id="themeSeg" title="主题"><button data-v="light">浅色</button><button data-v="dark">深色</button><button data-v="auto">自动</button></div>
@@ -199,9 +204,10 @@ kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;pad
     </select>
     <button class="btn" id="flagBtn" title="更多过滤条件：一致度、比对长度、flag 等">过滤 ▾</button>
     <button class="btn" id="cmpBtn" title="用两套计数规则比较深度：规则 A = 当前过滤条件，规则 B 在这里设置；显示差值、原因和具体 reads">对比 ▾</button>
+    <button class="btn" id="anaBtn" title="多规则扫描、两个 BAM 比较、批量样本靶区矩阵">分析 ▾</button>
   </div>
   <span class="spacer"></span>
-  <div class="grp"><label for="styleSel">样式</label>
+  <div class="grp"><label for="styleSel" id="styleLbl">样式</label>
     <select class="field" id="styleSel" title="图形样式">
       <option value="auto">自动</option><option value="area">面积</option><option value="step">阶梯线</option><option value="line">折线</option>
       <option value="point">点</option><option value="pointline">点+线</option><option value="bar">柱状</option><option value="heat">热图</option>
@@ -214,7 +220,7 @@ kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;pad
     <div id="progress"></div>
     <canvas id="plot"></canvas>
     <canvas id="overlay"></canvas>
-    <div id="empty"><h2>还没有打开 BAM 文件</h2><div>点击左上角「＋ 添加 BAM」浏览文件，或直接粘贴路径后回车。<br>需要坐标排序的 BAM；没有 .bai/.csi 索引时可以在这里一键建立。</div><button class="btn primary" id="emptyAdd">＋ 添加 BAM</button></div>
+    <div id="empty"><h2>还没有打开文件</h2><div>点击左上角「＋ 添加 BAM/CRAM」浏览文件，或直接粘贴路径后回车。<br>需要坐标排序的 BAM 或 CRAM；没有 .bai/.csi/.crai 索引时可以在这里一键建立。</div><button class="btn primary" id="emptyAdd">＋ 添加 BAM</button></div>
   </div>
   <div id="resizer" title="拖动调整高度"></div>
   <div id="bottom">
@@ -224,6 +230,7 @@ kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;pad
       <button class="tab" data-pane="pGC">GC-深度</button>
       <button class="tab" data-pane="pGenes">基因统计</button>
       <button class="tab" data-pane="pCmp">规则对比</button>
+      <button class="tab" data-pane="pAna">分析结果</button>
       <span class="spacer"></span>
       <button class="btn ghost" id="collapseBtn" title="收起/展开">▾</button>
     </div>
@@ -257,6 +264,11 @@ kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;pad
       </div>
       <div class="gswrap" id="cmpWrap"></div>
     </div>
+    <div class="pane" id="pAna">
+      <div class="gsbar"><span class="muted" id="anaMsg">在工具栏「分析 ▾」里运行多规则扫描、两个 BAM 比较或批量靶区矩阵</span><span class="spacer"></span>
+        <button class="btn" id="anaCancel" style="display:none">取消</button><button class="btn" id="anaSvg" disabled>下载图 SVG</button><button class="btn" id="anaCmd" disabled title="复制命令行；在终端运行可得到全部文件和复算清单">复制命令</button></div>
+      <div class="gswrap" id="anaWrap"></div>
+    </div>
     <div class="pane" id="pGC">
       <div class="paneTools"><select class="field" id="gcTrack"></select></div>
       <canvas id="gcCv"></canvas>
@@ -281,14 +293,15 @@ kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;pad
     <span class="lbl" style="margin-left:14px">一致度无法计算</span><select class="field" id="noIdSel"><option value="keep">保留</option><option value="drop">去除</option></select></div>
   <div class="note">设置 MAPQ 门槛时，MAPQ=255 表示比对质量不可用（STAR 用它表示唯一比对）；设置一致度时，没有 NM、=/X 或 de 的 reads 无法判断。两类 reads 都会计数并提示。门槛都含等号（MAPQ=30 通过 MAPQ≥30）。</div>
   <div class="row" style="justify-content:flex-start"><label class="lbl" for="minBQ">碱基质量 ≥</label><input class="field" id="minBQ" value="0" style="width:48px">
-    <span class="lbl" style="margin-left:14px">没有碱基质量</span><select class="field" id="noQualSel"><option value="keep">保留</option><option value="drop">去除</option></select></div>
-  <div class="note">质量低于门槛的 M/=/X 碱基不计入深度（同 samtools depth -q；缺失 D 没有碱基，不受影响）。QUAL 为 * 的 reads 无法判断，保留时全部碱基计入。</div>
+    <span class="lbl" style="margin-left:14px">没有碱基质量</span><select class="field" id="noQualSel"><option value="keep">保留</option><option value="drop">去除</option><option value="noseq">只去除没有 SEQ 的（同 samtools）</option></select></div>
+  <div class="note">质量低于门槛的 M/=/X 碱基不计入深度（缺失 D 没有碱基，不受影响）。QUAL 为 * 的 reads 无法判断，保留时全部碱基计入。</div>
   <h4 style="margin-top:12px">排除含有以下任一 flag 的 reads（-x）</h4>
   <div class="row" style="justify-content:flex-start"><label class="lbl" for="excl">排除 flag</label><input class="field" id="excl" value="1796" style="width:64px"></div>
   <div class="flags" id="flagList"></div>
   <h4 style="margin-top:12px">深度计算</h4>
   <label class="chk"><input type="checkbox" id="countDel"> 缺失位点 (CIGAR D) 计入深度（samtools depth -J）</label><br>
-  <label class="chk" style="margin-top:6px"><input type="checkbox" id="noOverlap"> 配对 reads 重叠区域只计一次（samtools depth -s）</label>
+  <label class="chk" style="margin-top:6px"><input type="checkbox" id="noOverlap"> 配对 reads 重叠处只计一次（先出现的一端保留它实际计入的碱基）</label><br>
+  <label class="chk" style="margin-left:22px"><input type="checkbox" id="ovFirst"> 改用 samtools depth -s 的定义：重叠处只看先到的一端</label>
   <div class="row" style="margin-top:10px"><span class="lbl">必须包含的 flag (-incl)</span><input class="field" id="incl" value="0" style="width:64px"></div>
   <div class="muted" style="font-size:11px;margin-top:6px">默认与 PanDepth / samtools depth 一致：排除 1796（未比对、次要比对、QC失败、重复），MAPQ≥0，只统计 M/=/X。</div>
 </div>
@@ -305,15 +318,43 @@ kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;pad
   <div class="row" style="justify-content:flex-start"><label class="lbl" for="bExcl">排除 flag</label><input class="field" id="bExcl" style="width:64px">
     <label class="lbl" for="bIncl" style="margin-left:14px">需含 flag</label><input class="field" id="bIncl" style="width:64px"></div>
   <div class="row" style="justify-content:flex-start"><label class="chk"><input type="checkbox" id="bDel"> 缺失 (D) 计入深度</label>
-    <label class="chk" style="margin-left:14px"><input type="checkbox" id="bOv"> 配对重叠只计一次</label></div>
+    <label class="chk" style="margin-left:14px"><input type="checkbox" id="bOv"> 配对重叠只计一次</label>
+    <label class="chk" style="margin-left:14px" title="重叠处只看先到的一端，与 samtools depth -s 的定义相同"><input type="checkbox" id="bOvFirst"> 只看先到的一端</label></div>
   <div class="row" style="justify-content:flex-start"><span class="lbl">MAPQ=255</span><select class="field" id="b255"><option value="keep">保留</option><option value="drop">去除</option></select>
     <span class="lbl" style="margin-left:14px">一致度无法计算</span><select class="field" id="bNoId"><option value="keep">保留</option><option value="drop">去除</option></select></div>
   <div class="row" style="justify-content:flex-start"><label class="lbl" for="bMinBQ">碱基质量 ≥</label><input class="field" id="bMinBQ" style="width:48px">
-    <span class="lbl" style="margin-left:14px">没有碱基质量</span><select class="field" id="bNoQual"><option value="keep">保留</option><option value="drop">去除</option></select></div>
+    <span class="lbl" style="margin-left:14px">没有碱基质量</span><select class="field" id="bNoQual"><option value="keep">保留</option><option value="drop">去除</option><option value="noseq">只去除没有 SEQ 的</option></select></div>
   <div class="row" style="justify-content:flex-start;gap:6px"><button class="btn" id="bCopyA">B = A</button><button class="btn" id="bPresetQ">B = A + MAPQ≥30</button><button class="btn" id="bPresetP">B = A + 最优比对</button><button class="btn" id="bPresetU" title="不可判断属性的敏感性：B 与 A 相同，但 MAPQ=255、一致度无法计算、没有碱基质量的 reads 全部去除；下穿的位置就是结论依赖这些 reads 的位置">B = A，不可判断→去除</button></div>
   <h4 style="margin-top:10px">覆盖阈值</h4>
   <div class="row" style="justify-content:flex-start"><label class="lbl" for="cmpT">T =</label><input class="field" id="cmpT" style="width:56px"><span class="muted">×：统计 A≥T 而 B&lt;T（下穿）与反向（上穿）的碱基</span></div>
   <div class="note">每个样本画出 A（彩色）和 B（灰色）两条深度；下方 Δ 轨道向上是只按 A 计数的深度，向下是只按 B 计数的深度，黑线是净差 A−B（两者抵消时也能看出来）。单击图中任意位置，在底部「规则对比」页签查看该处的原因组合和具体 reads，并可导出全部证据与复算清单。只支持染色体或区域视图。</div>
+</div>
+
+<div class="pop" id="anaPop" style="width:480px">
+  <h4>分析当前视图</h4>
+  <div class="row"><span class="lbl">分析</span><div class="seg" id="anaSeg"><button data-v="scan">多规则扫描</button><button data-v="bamdiff">两个 BAM</button><button data-v="cohort">批量靶区</button></div></div>
+  <div data-ana="scan">
+    <div class="note">以当前过滤条件为基准，同时按多套规则计数，看低覆盖的结论是否依赖某个参数。</div>
+    <div class="row" style="justify-content:flex-start"><label class="lbl" for="anaVary">每次只改一项</label><input class="field" id="anaVary" style="flex:1" placeholder="q=10,20,30; bq=20; s; P; u"></div>
+    <div class="note">用分号隔开：q 最小 MAPQ，bq 碱基质量，s 配对重叠计一次，P 最优比对，u 唯一比对，J 计入缺失，minid 一致度，minlen 比对长度。</div>
+    <label class="lbl" for="anaRules">其他规则（每行一条，名称:规则）</label>
+    <textarea class="field" id="anaRules" rows="3" style="width:100%;height:auto;margin-top:4px;padding:6px 8px" placeholder="严格:q=30,P,s"></textarea>
+  </div>
+  <div data-ana="bamdiff">
+    <div class="note">同一批 reads 用两种流程比对到同一参考：先比较逐位点深度，再匹配 reads，区分位置改变、过滤差异与未匹配。两个文件都用当前过滤条件。</div>
+    <div class="row"><label class="lbl" for="anaF1">BAM 1</label><select class="field" id="anaF1" style="flex:1"></select></div>
+    <div class="row"><label class="lbl" for="anaF2">BAM 2</label><select class="field" id="anaF2" style="flex:1"></select></div>
+    <label class="chk"><input type="checkbox" id="anaSearch"> 区域内找不到的 reads 在整个文件中查找（大文件较慢）</label>
+  </div>
+  <div data-ana="cohort">
+    <div class="note">对所有显示的样本统计每个靶区：样本 × 靶区矩阵、重复低覆盖频率、异常样本排序。缺少参考序列的样本记为 NA。结果在新页面打开。</div>
+    <div class="row"><label class="lbl" for="anaBed">靶区 BED 路径</label><input class="field" id="anaBed" style="flex:1" placeholder="/path/targets.bed"></div>
+    <div class="row"><label class="lbl" for="anaGenes">或基因</label><input class="field" id="anaGenes" style="flex:1" placeholder="TP53,BRCA1（需先加载注释）"><select class="field" id="anaFeat"><option value="CDS">CDS</option><option value="exon">外显子</option><option value="gene">整个基因</option></select></div>
+    <div class="row" style="justify-content:flex-start"><label class="lbl" for="anaFrac">达标碱基少于</label><input class="field" id="anaFrac" value="95" style="width:56px"><span class="muted">% 即为低覆盖</span></div>
+    <label class="lbl" for="anaBatch">批次（可选，每行 样本名=批次）</label>
+    <textarea class="field" id="anaBatch" rows="2" style="width:100%;height:auto;margin-top:4px;padding:6px 8px"></textarea>
+  </div>
+  <div class="row" style="justify-content:flex-start;margin-top:10px"><label class="lbl" for="anaT">阈值 T =</label><input class="field" id="anaT" style="width:56px"><span class="muted">×</span><span class="spacer"></span><button class="btn primary" id="anaRun">运行</button></div>
 </div>
 
 <div class="pop" id="dispPop" style="width:350px">
@@ -385,7 +426,7 @@ kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;pad
 
 <div class="modal" id="fbModal">
   <div class="dlg">
-    <div class="hd"><h3 id="fbTitle">打开 BAM 文件</h3>
+    <div class="hd"><h3 id="fbTitle">打开 BAM 或 CRAM 文件</h3>
       <button class="btn icon" id="fbUp" title="上一级">↑</button>
       <button class="btn" id="fbHome" title="主目录">主目录</button>
       <select class="field" id="fbRoots" style="display:none"></select>
@@ -396,7 +437,7 @@ kbd{border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;pad
     <div class="ft"><label class="chk"><input type="checkbox" id="fbAll"> 显示所有文件</label><span class="spacer"></span><span class="muted" id="fbSel"></span><button class="btn" id="fbCancel">取消</button><button class="btn primary" id="fbOk" disabled>打开</button></div>
   </div>
 </div>
-<div class="modal" id="byeModal"><div class="dlg" style="height:auto;width:min(460px,90vw)"><div class="hd"><h3>DepthTrace 已退出</h3></div><div class="bd" style="padding:16px 18px;line-height:1.7">后台程序已关闭，可以关闭这个页面了。<br>需要时重新打开 DepthTrace 即可。</div></div></div>
+<div class="modal" id="byeModal"><div class="dlg" style="height:auto;width:min(460px,90vw)"><div class="hd"><h3>DepthTrace 已退出</h3></div><div class="bd" style="padding:16px 18px;line-height:1.7">后台程序已关闭，可以关闭这个页面了。<br>需要时重新打开 depthtrace 即可。</div></div></div>
 <div id="ac"></div>
 <div id="tip"></div>
 <div id="toast"></div>
@@ -461,12 +502,12 @@ const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = se
 
 // ------------------------------------------------------------ theme
 const THEMES = {
-  light: { surface: '#ffffff', ink: '#191919', ink2: '#666666', grid: '#e7e7e7', axis: '#c2c2c2', accent: '#257de0', band: 'rgba(11,11,11,0.025)', gc: '#666666',
+  light: { surface: '#ffffff', ink: '#191919', ink2: '#5f6368', grid: '#ebebeb', axis: '#a9adb2', accent: '#257de0', band: 'rgba(11,11,11,0.025)', exon: '#3f5673', intron: '#8c9bad',
     series: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'], extra: '#8a8a8a',
-    heat: ['#f3f8fe', '#c6ddf8', '#86b6ef', '#3f87de', '#1d58ad', '#0b2c60'] },
-  dark: { surface: '#191919', ink: '#efefef', ink2: '#9c9c9c', grid: '#303030', axis: '#474747', accent: '#338ced', band: 'rgba(255,255,255,0.03)', gc: '#9c9c9c',
+    heat: ['#f3f8fe', '#c6ddf8', '#86b6ef', '#3f87de', '#1d58ad', '#0b2c60'], cnt: '#00b894', below: '#d62839', above: '#7a4a9e', low: '#8a8a8a', ok: '#e3eae3' },
+  dark: { surface: '#191919', ink: '#efefef', ink2: '#a3a6aa', grid: '#2c2c2c', axis: '#5a5d61', accent: '#338ced', band: 'rgba(255,255,255,0.03)', exon: '#a9bcd3', intron: '#66768a',
     series: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'], extra: '#7a7a7a',
-    heat: ['#1c232c', '#1e3b60', '#2861a6', '#4a8fe1', '#8fc0f4', '#e0eefd'] },
+    heat: ['#1c232c', '#1e3b60', '#2861a6', '#4a8fe1', '#8fc0f4', '#e0eefd'], cnt: '#00a888', below: '#eb6263', above: '#9887ef', low: '#565656', ok: '#28302a' },
 };
 let TH = THEMES.light;
 const mql = matchMedia('(prefers-color-scheme: dark)');
@@ -500,7 +541,7 @@ const S = {
   theme: 'light', files: [], info: null,
   view: null, history: [],
   bin: { auto: true, value: 1000 },
-  filter: { mapq: 0, excl: 1796, incl: 0, countDel: false, noOverlap: false, unique: false, primary: false, minIdent: 0, minLen: 0, mapq255Drop: false, noIdentDrop: false, minBaseQ: 0, noQualDrop: false },
+  filter: { mapq: 0, excl: 1796, incl: 0, countDel: false, noOverlap: false, overlapFirst: false, unique: false, primary: false, minIdent: 0, minLen: 0, mapq255Drop: false, noIdentDrop: false, minBaseQ: 0, noQualDrop: false, noSeqDrop: false },
   disp: { style: 'auto', layout: 'stack', ymode: 'robust', yfixed: 100, yscale: 'lin', env: 'bin', trackH: 0, meanLine: true, gc: false, siteWithImg: true, threads: 0,
     lineW: 0, ptR: 0, opacity: 0, smooth: 0 },
   colors: {},
@@ -508,7 +549,8 @@ const S = {
   ref: '', distMode: 'freq', gcTrack: null, nextSlot: 0,
   annot: null, genes: null, hlGene: null, gsSeq: 0,
   gs: { scope: 'view', feature: 'CDS', level: 'gene', data: null, key: '', sortK: null, sortDir: 1, filter: '' },
-  cmp: { on: false, T: 10, filter: { mapq: 30, excl: 1796, incl: 0, countDel: false, noOverlap: false, unique: false, primary: false, minIdent: 0, minLen: 0, mapq255Drop: false, noIdentDrop: false, minBaseQ: 0, noQualDrop: false } },
+  ana: { kind: 'scan', vary: 'q=20,30; s; P', rules: '', T: 20, frac: 95, bed: '', genes: '', feat: 'CDS', batch: '', search: false },
+  cmp: { on: false, T: 10, sens: false, filter: { mapq: 30, excl: 1796, incl: 0, countDel: false, noOverlap: false, overlapFirst: false, unique: false, primary: false, minIdent: 0, minLen: 0, mapq255Drop: false, noIdentDrop: false, minBaseQ: 0, noQualDrop: false, noSeqDrop: false } },
   cmpSel: null, evid: null, evSeq: 0, evSample: null,
 };
 const LS = 'depthtrace:v1';
@@ -516,7 +558,7 @@ function save() {
   try {
     localStorage.setItem(LS, JSON.stringify({ theme: S.theme, bin: S.bin, filter: S.filter, disp: S.disp, view: S.view, distMode: S.distMode,
       lastDir: S.lastDir, slots: Object.fromEntries(S.files.map(f => [f.path, f.slot])), colors: S.colors,
-      gs: { scope: S.gs.scope, feature: S.gs.feature, level: S.gs.level }, cmp: S.cmp }));
+      gs: { scope: S.gs.scope, feature: S.gs.feature, level: S.gs.level }, cmp: S.cmp, ana: S.ana }));
   } catch (e) { /* storage unavailable */ }
 }
 function load() {
@@ -526,7 +568,8 @@ function load() {
     Object.assign(S.bin, o.bin || {}); Object.assign(S.filter, o.filter || {}); Object.assign(S.disp, o.disp || {});
     S.theme = o.theme || 'light'; S.distMode = o.distMode || 'freq'; S.lastDir = o.lastDir; S.colors = o.colors || {};
     if (o.gs) Object.assign(S.gs, o.gs);
-    if (o.cmp) { S.cmp.on = !!o.cmp.on; S.cmp.T = o.cmp.T || 10; Object.assign(S.cmp.filter, o.cmp.filter || {}); }
+    if (o.cmp) { S.cmp.on = !!o.cmp.on; S.cmp.T = o.cmp.T || 10; S.cmp.sens = !!o.cmp.sens; Object.assign(S.cmp.filter, o.cmp.filter || {}); }
+    if (o.ana) for (const k in S.ana) if (typeof o.ana[k] === typeof S.ana[k]) S.ana[k] = o.ana[k];
     if (!['auto', 'area', 'step', 'line', 'point', 'pointline', 'bar', 'heat'].includes(S.disp.style)) S.disp.style = 'auto';
     return o;
   } catch (e) { return null; }
@@ -536,7 +579,7 @@ function load() {
 async function api(path, body) {
   const opt = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
   let r;
-  try { r = await fetch(path, opt); } catch (e) { throw new Error('无法连接 DepthTrace 服务（程序是否已关闭？）'); }
+  try { r = await fetch(path, opt); } catch (e) { throw new Error('无法连接 DepthTrace（程序是否已关闭？）'); }
   if (r.status === 401) throw new Error('访问令牌无效：请使用 DepthTrace 启动时显示的完整链接打开页面');
   const j = await r.json().catch(() => ({ error: r.statusText }));
   if (!r.ok || j.error) throw new Error(j.error || r.statusText);
@@ -547,6 +590,10 @@ async function waitJob(id, onProgress) {
   for (;;) {
     const j = await api(`/api/job?id=${encodeURIComponent(id)}&wait=350`);
     if (j.state === 'running') { onProgress && onProgress(j); continue; }
+    if (j.files) { // an index turned out to be wrong and has been replaced
+      for (const f of j.files) { addFileInfo(f); toast(`${f.name} 的索引与文件内容不符，已按文件内容重建（只在内存中），结果用新索引重新计算`); }
+      renderFiles();
+    }
     if (j.state === 'done') return j;
     if (j.state === 'cancelled') throw new Cancelled('cancelled');
     throw new Error(j.error || '任务失败');
@@ -585,12 +632,17 @@ async function openPaths(paths) {
     try {
       const fi = await api('/api/open', { path: p });
       const f = addFileInfo(fi);
-      if (!f.index) toast(`${f.name} 没有索引，可点击文件标签上的「建立索引」`);
+      if (!f.index && !f.misfit) toast(`${f.name} 没有索引，可点击「建立索引」`);
     } catch (e) { toast(`打开 ${p} 失败：${e.message}`, true); }
   }
   renderFiles(); save();
   if (!S.view && primary()) defaultView();
   else requestData();
+  replaceMisfits();
+}
+// index files that do not fit their data: new indexes, in memory only
+async function replaceMisfits() {
+  for (const f of S.files.slice()) if (f.misfit && !f.index && f.indexing == null) await buildIndex(f, true);
 }
 function renderFiles() {
   const box = $('#files');
@@ -624,30 +676,49 @@ function renderFiles() {
   }
   updateEmpty();
 }
-async function buildIndex(f) {
+async function buildIndex(f, memory) {
   try {
-    const { job } = await api('/api/index', { id: f.id });
+    const { job } = await api('/api/index', { id: f.id, memory: !!memory });
     f.indexing = 0; renderFiles();
     const j = await waitJob(job, p => { f.indexing = p.progress; renderFiles(); });
     delete f.indexing;
     Object.assign(f, j.result);
     renderFiles();
-    toast(f.indexPath ? `索引已建立：${f.indexPath}` : (f.indexNote || '索引已建立（内存）'));
+    toast(memory ? `${f.name} 旁边的索引文件与数据不符，没有使用；已按数据文件重建索引，只在内存中`
+      : f.indexPath ? `索引已建立：${f.indexPath}` : (f.indexNote || '索引已建立（内存）'));
     if (!S.view) defaultView(); else requestData();
-  } catch (e) { delete f.indexing; renderFiles(); if (!(e instanceof Cancelled)) toast('建立索引失败：' + e.message, true); }
+  } catch (e) {
+    delete f.indexing;
+    if (memory) f.misfit = false; // do not wait for it
+    renderFiles();
+    if (!(e instanceof Cancelled)) toast('建立索引失败：' + e.message, true);
+  }
 }
+let emptyStart; // what the page says at first
 function updateEmpty() {
   const em = $('#empty');
-  if (!S.files.length) { em.style.display = 'flex'; return; }
+  emptyStart = emptyStart || [...em.childNodes];
+  if (!S.files.length) { em.replaceChildren(...emptyStart); em.style.display = 'flex'; return; }
   if (!visibleFiles().length) {
     em.style.display = 'flex';
     em.innerHTML = '';
-    const h = document.createElement('h2');
-    const anyNoIdx = S.files.some(f => !f.index);
-    h.textContent = anyNoIdx ? '需要先建立索引' : '所有文件均已隐藏';
-    const d = document.createElement('div');
-    d.textContent = anyNoIdx ? '点击文件标签上的「建立索引」（会扫描整个 BAM 一次），完成后即可快速浏览任意区域。' : '单击上方文件名可重新显示。';
+    const h = document.createElement('h2'), d = document.createElement('div');
+    const none = S.files.filter(f => !f.index), busy = none.find(f => f.indexing != null) || none.find(f => f.misfit);
     em.append(h, d);
+    if (busy) {
+      h.textContent = `正在建立索引 ${Math.round((busy.indexing || 0) * 100)}%`;
+      d.textContent = busy.misfit ? `${busy.name} 旁边的索引文件与数据不符，没有使用。正在按数据文件重建，只放在内存里，原来的索引文件不改动。` : `${busy.name}：扫描整个文件一次，完成后即可快速浏览任意区域。`;
+    } else if (none.length) {
+      const why = none.map(f => f.indexNote).find(Boolean);
+      h.textContent = why ? '没有可用的索引' : '需要先建立索引';
+      d.textContent = why || '会扫描整个文件一次，并把索引写在数据文件旁边；完成后即可快速浏览任意区域。';
+      const b = document.createElement('button'); b.className = 'btn primary'; b.textContent = '建立索引';
+      b.onclick = async () => { for (const f of none) await buildIndex(f); };
+      em.append(b);
+    } else {
+      h.textContent = '所有文件均已隐藏';
+      d.textContent = '单击上方文件名可重新显示。';
+    }
     return;
   }
   em.style.display = 'none';
@@ -667,7 +738,7 @@ function defaultView() {
   const rs = refs();
   if (!rs.length) return;
   const f = primary();
-  const r = rs.find(x => x.mapped > 0) || rs[0];
+  const r = rs.find(x => x.mapped > 0) || rs.find(x => x.data) || rs[0];
   const big = f && f.size > 2 * 2 ** 30;
   setView({ mode: 'region', chrom: r.name, start: 0, end: big ? Math.min(r.len, 10e6) : r.len }, false);
 }
@@ -748,7 +819,7 @@ async function requestData() {
   const body = { files: files.map(f => f.id), mode: v.mode, chrom: v.chrom || '', start: v.start || 0, end: v.end || 0, bin, px: Math.round(plotWidth()),
     filter: { ...S.filter }, gc: S.disp.gc && !!S.ref, slot: 'main' };
   const cmp = cmpActive();
-  if (cmp) { body.filterB = { ...S.cmp.filter }; body.thresholds = [S.cmp.T]; }
+  if (cmp) { body.filterB = { ...S.cmp.filter }; body.thresholds = [S.cmp.T]; body.sens = !!S.cmp.sens; }
   S.loading = true;
   const t0 = performance.now();
   const showProg = setTimeout(() => { if (seq === S.seq) $('#plotWrap').classList.add('loading'); }, 250);
@@ -770,7 +841,7 @@ async function requestData() {
     const notes = [];
     const noQ = S.data.tracks.reduce((a, t) => a + (t.kind === 'B' ? 0 : (t.stats && t.stats.noQual) || 0), 0);
     if (noId) notes.push(`${fmtInt(noId)} 条 reads 无法计算一致度（${S.filter.noIdentDrop ? '已去除' : '已保留'}）`);
-    if (noQ) notes.push(`${fmtInt(noQ)} 条 reads 没有碱基质量（${S.filter.noQualDrop ? '已去除' : '已保留，全部碱基计入'}）`);
+    if (noQ) notes.push(`${fmtInt(noQ)} 条 reads 没有碱基质量（${S.filter.noQualDrop ? '已去除' : S.filter.noSeqDrop ? '已去除其中没有 SEQ 的' : '已保留，全部碱基计入'}）`);
     if (q255) notes.push(`${fmtInt(q255)} 条 reads 的 MAPQ=255（比对质量不可用，${S.filter.mapq255Drop ? '已去除' : '已保留'}）`);
     if (S.cmp.on && v.mode === 'genome') notes.push('规则对比只在染色体或区域视图中进行');
     setMsg(notes.length ? '注意：' + notes.join('；') : '');
@@ -812,7 +883,7 @@ function updateStatus() {
     $('#stTime').textContent = d.cached ? '结果来自缓存' : `计算 ${S.dataElapsed < 1 ? (S.dataElapsed * 1000).toFixed(0) + ' ms' : S.dataElapsed.toFixed(2) + ' s'}`;
   }
 }
-// worker threads of the DepthTrace process (0 = all CPU cores); saved in S.disp.threads
+// worker threads of the depthtrace process (0 = all CPU cores); saved in S.disp.threads
 async function setThreads(n) {
   try {
     const r = await api('/api/threads', { threads: n });
@@ -825,13 +896,13 @@ async function setThreads(n) {
 function syncThrPop() {
   if (!S.info) return;
   $('#thrIn').value = S.info.threads;
-  $('#thrCpu').textContent = `/ 本机 ${S.info.cpus} 核`;
+  $('#thrCpu').textContent = `/ 可用 ${S.info.cpus} 核`;
   $('#thrNote').textContent = '线程越多算得越快；在多人共用的服务器上可以调小，CPU 占用不会超过这个数。设置保存在本机浏览器里，下次打开自动使用' +
     (S.info.threadsFixed ? '（这次启动时用 -t 指定了线程数，所以打开页面时没有自动改用保存的设置）。' : '。');
 }
 
 // ------------------------------------------------------------ plot geometry
-const M = { left: 62, right: 18, top: 6, bottom: 30, head: 22, gap: 10 };
+const M = { left: 62, right: 54, top: 6, bottom: 44, head: 22, gap: 14 };
 function buildXmap(view, X0, X1) {
   if (!view) return { segs: [] };
   if (view.mode === 'genome') {
@@ -856,17 +927,17 @@ function segAt(xm, px) {
 }
 function unitRange(ds, i) { const a = (ds.firstUnit + i) * ds.unit; return [Math.max(a, ds.start), Math.min(a + ds.unit, ds.end)]; }
 
-const ROWH = 26, MAXROWS = 10;
-function panelsLayout(W, Hwrap, ntracks, withGC, annot) {
+const ROWH = 27, MAXROWS = 10, GCH = 52;
+function panelsLayout(W, Hwrap, ntracks, withGC, annot, extraTop = 0) {
   const n = S.disp.layout === 'overlay' ? Math.min(1, ntracks) : ntracks;
-  const gch = withGC ? 64 : 0;
-  const ah = annot ? Math.max(1, annot.shown) * ROWH + 4 : 0;
-  const avail = Hwrap - M.top - M.bottom - (withGC ? gch + M.head + M.gap : 0) - (annot ? ah + M.head + M.gap : 0);
+  const gch = withGC ? GCH : 0;
+  const ah = annot ? Math.max(1, annot.shown) * ROWH - 2 : 0;
+  const avail = Hwrap - extraTop - M.top - M.bottom - (withGC ? gch + M.head + M.gap : 0) - (annot ? ah + M.head + M.gap : 0);
   let h = S.disp.trackH || Math.floor((avail - n * (M.head + M.gap)) / Math.max(1, n));
   h = clamp(h, 70, S.disp.trackH ? 400 : 300);
   if (S.disp.style === 'heat' && S.disp.layout !== 'overlay') h = S.disp.trackH ? clamp(S.disp.trackH, 12, 400) : 30;
   const panels = [];
-  let y = M.top;
+  let y = M.top + extraTop;
   for (let i = 0; i < n; i++) { panels.push({ y0: y + M.head, h, head: y }); y += M.head + h + M.gap; }
   let gcPanel = null;
   if (withGC) { gcPanel = { y0: y + M.head, h: gch, head: y }; y += M.head + gch + M.gap; }
@@ -923,7 +994,7 @@ async function ensureGenes(force) {
 const ensureGenesSoon = debounce(() => ensureGenes(), 150);
 function gotoGene(g) {
   const r = refByName(g.chrom);
-  if (!r) { toast(`BAM 中没有 ${g.chrom}（${g.name}）`, true); return; }
+  if (!r) { toast(`文件中没有 ${g.chrom}（${g.name}）`, true); return; }
   const pad = Math.max(150, (g.e - g.s) * 0.08);
   S.hlGene = g.id;
   setView({ mode: 'region', chrom: r.name, start: g.s - pad, end: g.e + pad });
@@ -968,70 +1039,108 @@ function yTicks(ymax) {
   return { ticks, top };
 }
 
+// ------------------------------------------------------------ parts of the plot, as in figstyle.go
+const FONT = 'system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+const F_TEXT = '11px ' + FONT, F_HEAD = '600 12px ' + FONT, F_TICK = '10.5px ' + FONT, F_NAME = 'italic 11px ' + FONT;
+function hLine(ctx, x0, x1, y, color, dash) {
+  ctx.strokeStyle = color; ctx.lineWidth = 1;
+  if (dash) ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+  if (dash) ctx.setLineDash([]);
+}
+// text that reads upwards, centred on x, y
+function vText(ctx, x, y, t) {
+  if (ctx.vText) { ctx.vText(t, x, y); return; }
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, 0, 0); ctx.restore();
+}
+// grid, numbers and name of a scale
+function drawScale(ctx, P, h, ticks, Y, X0, X1, fmt, name) {
+  ctx.font = F_TICK; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (const v of ticks) { const y = Math.round(Y(v)) + 0.5; hLine(ctx, X0, X1, y, v === 0 ? TH.axis : TH.grid); ctx.fillStyle = TH.ink2; ctx.fillText(fmt(v), X0 - 7, y); }
+  if (name) { ctx.font = F_TEXT; ctx.fillStyle = TH.ink2; if (h >= ctx.measureText(name).width) vText(ctx, 13, P.y0 + h / 2, name); }
+}
+// a dashed line; its name is in the right margin
+function refLine(ctx, X0, X1, y, lines, strong) {
+  y = Math.round(y) + 0.5;
+  hLine(ctx, X0, X1, y, TH.ink2, true);
+  ctx.font = strong ? '600 ' + F_TICK : F_TICK; ctx.fillStyle = strong ? TH.ink : TH.ink2; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  lines.forEach((t, i) => ctx.fillText(t, X1 + 6, y - 5.5 * (lines.length - 1) + 11 * i));
+}
+function keyBox(ctx, x, y, color) { ctx.fillStyle = color; ctx.beginPath(); roundRectPath(ctx, x, y - 4.5, 9, 9, 2); ctx.fill(); }
+// the points of a segment that are in view
+function inView(ds, xs) { return [clamp(Math.floor(xs.start / ds.unit) - ds.firstUnit, 0, ds.n - 1), clamp(Math.floor((xs.end - 1) / ds.unit) - ds.firstUnit, 0, ds.n - 1)]; }
+// steps(ctx, lo, hi): the area between two step curves where hi is higher, a piece at a time
+function fillBetween(ctx, range, i0, i1, lo, hi, Y, color) {
+  ctx.fillStyle = color; ctx.beginPath();
+  for (let i = i0; i <= i1;) {
+    if (!(hi(i) > lo(i))) { i++; continue; }
+    let k = i;
+    while (k <= i1 && hi(k) > lo(k)) k++;
+    for (let q = i; q < k; q++) { const [a, b] = range(q), y = Y(hi(q)); if (q === i) ctx.moveTo(a, y); else ctx.lineTo(a, y); ctx.lineTo(b, y); }
+    for (let q = k - 1; q >= i; q--) { const [a, b] = range(q), y = Y(lo(q)); ctx.lineTo(b, y); ctx.lineTo(a, y); }
+    ctx.closePath();
+    i = k;
+  }
+  ctx.fill();
+}
+const pxRange = (ds, xs) => i => { const [a, b] = unitRange(ds, i), xa = g2px(xs, Math.max(a, xs.start)); return [xa, Math.max(g2px(xs, Math.min(b, xs.end)), xa + 0.01)]; };
+
 // The Δ panel of the policy comparison: above zero the depth counted only
-// under A, below zero the depth counted only under B, the line is A − B.
+// under A, below zero the depth counted only under B, next to them what both
+// count at different positions; the line is A − B.
 function drawDeltaPanel(ctx, P, t, xm, d, X0, X1, col) {
-  let mx = 0;
+  const cnt = (ts, i, sg) => ts.cnt ? Math.max(0, sg * ts.cnt[i]) : 0;
+  let up = 0, dn = 0;
   t.segs.forEach((ts, k) => {
     const ds = d.segs[k];
     if (!xm.segs.some(s => s.chrom === ds.chrom)) return;
-    for (let i = 0; i < ts.mean.length; i++) mx = Math.max(mx, ts.aOnly ? ts.aOnly[i] : 0, ts.bOnly ? ts.bOnly[i] : 0, Math.abs(ts.mean[i]));
+    for (let i = 0; i < ts.mean.length; i++) { up = Math.max(up, (ts.aOnly ? ts.aOnly[i] : 0) + cnt(ts, i, 1), ts.mean[i]); dn = Math.max(dn, (ts.bOnly ? ts.bOnly[i] : 0) + cnt(ts, i, -1), -ts.mean[i]); }
   });
-  const { ticks, top } = yTicks(mx > 0 ? mx * 1.04 : 1);
-  const mid = P.y0 + P.h / 2;
-  const Y = v => mid - clamp(v / top, -1, 1) * (P.h / 2);
-  ctx.lineWidth = 1; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-  for (const tv of ticks.filter(v => v > 0).concat([0])) {
-    for (const sg of tv ? [1, -1] : [1]) {
-      const y = Math.round(Y(sg * tv)) + 0.5;
-      ctx.strokeStyle = tv === 0 ? TH.axis : TH.grid;
-      ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X1, y); ctx.stroke();
-      ctx.fillStyle = TH.ink2; ctx.fillText((sg < 0 && tv ? '−' : '') + fmtCompact(tv), X0 - 8, y);
-    }
+  const mx = Math.max(up, dn), { ticks } = yTicks(mx > 0 ? mx * 1.02 : 1), step = ticks[1] - ticks[0];
+  const upT = up > 0 || !dn ? Math.ceil((up || 1) / step - 1e-9) * step : 0, dnT = dn > 0 ? Math.ceil(dn / step - 1e-9) * step : 0;
+  const strip = t.segs.some(s => s.below) ? 18 : 0, H = P.h - strip; // threshold states below the curves
+  const mid = P.y0 + H * upT / (upT + dnT);
+  const Y = v => mid - clamp(v, -dnT, upT) * H / (upT + dnT);
+  const tv = ticks.filter(v => v > 0 && v <= upT + 1e-9).concat([0], ticks.filter(v => v > 0 && v <= dnT + 1e-9).map(v => -v));
+  drawScale(ctx, P, H, tv, Y, X0, X1, v => (v < 0 ? '−' : v > 0 ? '+' : '') + fmtCompact(Math.abs(v)), '深度差 (×)');
+  const hy = P.head + M.head / 2 - 1, sm = (d.compare || []).find(c => c.id === t.id), L = sm && sm.length || 1;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = TH.ink; ctx.font = F_HEAD; ctx.fillText(t.name, X0, hy);
+  let hx = X0 + ctx.measureText(t.name).width + 10;
+  ctx.font = F_TEXT;
+  const say = (txt, key) => { if (key) { keyBox(ctx, hx, hy, key); hx += 13; } ctx.fillStyle = TH.ink2; ctx.fillText(txt, hx, hy); hx += ctx.measureText(txt).width + 14; };
+  if (t.error) say('（' + t.error + '）');
+  else if (sm) {
+    say(`净差 ${fmtDepth((sm.sumA - sm.sumB) / L)}×`);
+    say(`只在 A ${fmtDepth(sm.aOnly / L)}×`, col);
+    say(`只在 B ${fmtDepth(sm.bOnly / L)}×`, TH.ink2);
+    if (sm.cnt) say(`计数方式 ${fmtDepth(sm.cnt / L)}×`, TH.cnt);
+    if (sm.lost) { say(`${sm.thresholds[0]}× 新下穿 ${fmtBp(sm.lost[0])}`, TH.below); say(`新上穿 ${fmtBp(sm.gained[0])}`, TH.above); }
   }
-  const hy = P.head + M.head / 2 + 1;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = col; ctx.fillRect(X0, hy - 5, 10, 5);
-  ctx.fillStyle = TH.ink2; ctx.fillRect(X0, hy, 10, 5);
-  ctx.fillStyle = TH.ink; ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText(t.name, X0 + 16, hy);
-  let hx = X0 + 16 + ctx.measureText(t.name).width + 8;
-  ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillStyle = TH.ink2;
-  const sm = (d.compare || []).find(c => c.id === t.id);
-  const L = sm && sm.length || 1;
-  const txt = t.error ? '（' + t.error + '）' : sm ? `净差 ${fmtDepth((sm.sumA - sm.sumB) / L)}× · 只在 A ${fmtDepth(sm.aOnly / L)}× · 只在 B ${fmtDepth(sm.bOnly / L)}×` +
-    (sm.cnt ? ` · 计数方式 ${fmtDepth(sm.cnt / L)}×` : '') + (sm.lost ? ` · 阈值 ${sm.thresholds[0]}× 下穿 ${fmtBp(sm.lost[0])}、上穿 ${fmtBp(sm.gained[0])}` : '') : '';
-  ctx.fillText(txt, hx, hy);
-  ctx.save(); ctx.beginPath(); ctx.rect(X0, P.y0 - 1, X1 - X0, P.h + 1); ctx.clip();
+  if (strip) { ctx.font = F_TICK; ctx.textAlign = 'right'; ctx.fillStyle = TH.ink2; ctx.fillText(S.cmp.T + '×', X0 - 7, P.y0 + H + strip - 5); }
+  ctx.save(); ctx.beginPath(); ctx.rect(X0, P.y0 - 1, X1 - X0, P.h + 2); ctx.clip();
   t.segs.forEach((ts, k) => {
-    const ds = d.segs[k];
-    const xs = xm.segs.find(s => s.chrom === ds.chrom);
+    const ds = d.segs[k], xs = xm.segs.find(s => s.chrom === ds.chrom);
     if (!xs || !ds.n) return;
-    const i0 = clamp(Math.floor(xs.start / ds.unit) - ds.firstUnit, 0, ds.n - 1);
-    const i1 = clamp(Math.floor((xs.end - 1) / ds.unit) - ds.firstUnit, 0, ds.n - 1);
-    const bars = (arr, sign, color) => {
-      if (!arr) return;
-      ctx.fillStyle = color;
-      for (let i = i0; i <= i1; i++) {
-        if (!(arr[i] > 0)) continue;
-        const [a, b] = unitRange(ds, i);
-        const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end));
-        const y = Y(sign * arr[i]);
-        ctx.fillRect(xa, Math.min(y, mid), Math.max(xb - xa, 0.75), Math.abs(y - mid));
-      }
-    };
-    bars(ts.aOnly, 1, hexA(col, 0.55));
-    bars(ts.bOnly, -1, hexA(TH.ink2, 0.45));
+    const [i0, i1] = inView(ds, xs), range = pxRange(ds, xs);
+    const a = i => ts.aOnly ? ts.aOnly[i] : 0, b = i => ts.bOnly ? -ts.bOnly[i] : 0;
+    fillBetween(ctx, range, i0, i1, () => 0, a, Y, hexA(col, 0.75));
+    fillBetween(ctx, range, i0, i1, a, i => a(i) + cnt(ts, i, 1), Y, hexA(TH.cnt, 0.75));
+    fillBetween(ctx, range, i0, i1, b, () => 0, Y, hexA(TH.ink2, 0.6));
+    fillBetween(ctx, range, i0, i1, i => b(i) - cnt(ts, i, -1), b, Y, hexA(TH.cnt, 0.75));
     ctx.beginPath();
-    for (let i = i0; i <= i1; i++) {
-      const [a, b] = unitRange(ds, i);
-      const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end)), y = Y(ts.mean[i]);
-      if (i === i0) ctx.moveTo(xa, y); else ctx.lineTo(xa, y);
-      ctx.lineTo(xb, y);
+    for (let i = i0; i <= i1; i++) { const [xa, xb] = range(i), y = Y(ts.mean[i]); if (i === i0) ctx.moveTo(xa, y); else ctx.lineTo(xa, y); ctx.lineTo(xb, y); }
+    ctx.strokeStyle = TH.ink; ctx.lineWidth = 0.9; ctx.lineJoin = 'round'; ctx.stroke();
+    if (strip) {
+      const y = P.y0 + H + strip - 5, [x0] = range(i0), [, x1] = range(i1);
+      ctx.fillStyle = TH.ok; ctx.fillRect(x0, y - 1.5, x1 - x0, 3);
+      for (let i = i0; i <= i1; i++) {
+        const c = ts.below[i] > 0 ? [TH.below, ts.below[i], 9] : ts.above[i] > 0 ? [TH.above, ts.above[i], 9] : ts.low[i] > 0 ? [TH.low, ts.low[i], 5] : null;
+        if (!c) continue;
+        const [xa, xb] = range(i), h = 3 + (c[2] - 3) * c[1];
+        ctx.fillStyle = c[0]; ctx.fillRect(xa, y - h / 2, Math.max(xb - xa + 0.3, 0.75), h);
+      }
     }
-    ctx.strokeStyle = TH.ink; ctx.lineWidth = 1.25; ctx.stroke();
   });
   // selected range
   if (S.cmpSel && S.cmpSel.chrom) {
@@ -1042,7 +1151,7 @@ function drawDeltaPanel(ctx, P, t, xm, d, X0, X1, col) {
     }
   }
   ctx.restore();
-  return { P, Y, top, grp: [t], heat: false, delta: true };
+  return { P, Y, top: upT, grp: [t], heat: false, delta: true };
 }
 
 // ------------------------------------------------------------ drawing (canvas or SVG recorder)
@@ -1057,7 +1166,7 @@ function drawPlot(ctx, W, H, opts) {
   const withGC = !!(d.gc && S.disp.gc);
   const L = opts.layout;
   const overlay = S.disp.layout === 'overlay';
-  ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.font = F_TEXT;
   const cmpMode = !!d.compare;
   const tColor = t => t.kind === 'B' ? TH.ink2 : colorOf(fileOf(t));
   const heatMode = S.disp.style === 'heat' && !overlay && !cmpMode;
@@ -1066,23 +1175,30 @@ function drawPlot(ctx, W, H, opts) {
   const pxPerUnit = (() => { const ds = d.segs[visibleSegs[0]], xs = ds && xm.segs.find(s => s.chrom === ds.chrom); return xs ? (xs.px1 - xs.px0) / ((xs.end - xs.start) / ds.unit) : 0; })();
   let style = S.disp.style;
   if (style === 'auto') style = pxPerUnit >= 5 ? 'bar' : 'area';
-  if ((overlay || cmpMode) && (style === 'bar' || style === 'heat')) style = 'step';
+  if ((overlay || cmpMode) && (style === 'bar' || style === 'heat')) style = cmpMode ? 'area' : 'step';
   const heat = style === 'heat';
-  const lineW = S.disp.lineW > 0 ? S.disp.lineW : (pxPerUnit < 1.5 && !overlay ? 1.25 : 2);
-  const ptR = S.disp.ptR > 0 ? S.disp.ptR : clamp(pxPerUnit * 0.35, 1.8, 4.5);
+  const lineW = S.disp.lineW > 0 ? S.disp.lineW : (pxPerUnit >= 3 || overlay ? 1.4 : 1.1);
+  const ptR = S.disp.ptR > 0 ? S.disp.ptR : clamp(pxPerUnit * 0.35, 1.6, 4);
   const smoothK = S.disp.smooth > 1 ? +S.disp.smooth : 0;
   const nPts = (() => { const ds = d.segs[visibleSegs[0]]; return ds ? ds.n : 0; })();
-  const markAlpha = S.disp.opacity > 0 ? S.disp.opacity : (style === 'point' ? (nPts > 3000 ? 0.45 : 0.75) : 1) * (smoothK ? 0.5 : 1);
+  const markAlpha = S.disp.opacity > 0 ? S.disp.opacity : (style === 'point' ? (nPts > 3000 ? 0.4 : 0.7) : 1) * (smoothK ? 0.45 : 1);
   const groups = cmpMode ? S.files.filter(f => f.visible).flatMap(f => {
     const ab = tracks.filter(t => t.id === f.id && t.kind !== 'delta'), dl = tracks.filter(t => t.id === f.id && t.kind === 'delta');
     return ab.length ? [ab, dl] : [];
   }).filter(g => g.length) : overlay ? [tracks] : tracks.map(t => [t]);
+  if (opts.heading) { // exported pictures: what region this is
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = TH.ink; ctx.font = '600 14px ' + FONT;
+    ctx.fillText(opts.heading[0], X0, 18);
+    const w = ctx.measureText(opts.heading[0]).width;
+    ctx.font = F_TEXT; ctx.fillStyle = TH.ink2; ctx.fillText(opts.heading[1], X0 + w + 10, 18.5);
+  }
   const geo = [];
   groups.forEach((grp, gi) => {
     const P = L.panels[gi];
     if (!P) return;
     if (grp[0].kind === 'delta') { geo.push(drawDeltaPanel(ctx, P, grp[0], xm, d, X0, X1, colorOf(fileOf(grp[0])))); return; }
-    const ymaxRaw = shared != null ? shared : yLimit(grp, xm);
+    let ymaxRaw = shared != null ? shared : yLimit(grp, xm);
+    if (cmpMode && S.cmp.T <= ymaxRaw * 2) ymaxRaw = Math.max(ymaxRaw, S.cmp.T);
     const { ticks, top } = yTicks(ymaxRaw);
     const log = S.disp.yscale === 'log';
     const Y = v => { const f = log ? Math.log10(1 + Math.max(0, v)) / Math.log10(1 + top) : v / top; return P.y0 + P.h - clamp(f, 0, 1) * P.h; };
@@ -1090,57 +1206,57 @@ function drawPlot(ctx, W, H, opts) {
     geo.push({ P, Y, top, grp, heat });
     // genome bands
     if (xm.genome) { ctx.fillStyle = TH.band; xm.segs.forEach((s, i) => { if (i % 2) ctx.fillRect(s.px0, P.y0, s.px1 - s.px0, P.h); }); }
-    // grid + y ticks
-    ctx.lineWidth = 1; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    for (const tv of heat ? [] : ticks) {
-      const y = Math.round(Y(tv)) + 0.5;
-      ctx.strokeStyle = tv === 0 ? TH.axis : TH.grid;
-      ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X1, y); ctx.stroke();
-      ctx.fillStyle = TH.ink2; ctx.fillText(fmtCompact(tv), X0 - 8, y);
-    }
-    // header: line-key + name + summary (text in text inks)
+    if (!heat) drawScale(ctx, P, P.h, ticks, Y, X0, X1, fmtCompact, log ? '深度 (×，对数)' : '深度 (×)');
+    // head line: key, name, statistics (text in text inks)
     let hx = X0;
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const hy = P.head + M.head / 2 + 1;
+    const hy = P.head + M.head / 2 - 1;
     for (const t of grp) {
       const col = tColor(t);
       if (heat) { /* sequential colour: no per-sample key */ }
-      else if (style === 'point') { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hx + 6, hy, 3.5, 0, Math.PI * 2); ctx.fill(); }
-      else if (style === 'bar') { ctx.fillStyle = col; ctx.beginPath(); roundRectPath(ctx, hx + 1, hy - 5, 10, 10, 2); ctx.fill(); }
-      else {
-        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + 12, hy); ctx.stroke(); ctx.lineCap = 'butt';
-        if (style === 'pointline') { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hx + 6, hy, 3, 0, Math.PI * 2); ctx.fill(); }
-      }
-      hx += heat ? 0 : 18;
-      ctx.fillStyle = TH.ink; ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+      else if (style === 'point' || style === 'pointline') { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(hx + 4.5, hy, 3.5, 0, Math.PI * 2); ctx.fill(); hx += 14; }
+      else if (grp.length > 1) { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + 13, hy); ctx.stroke(); hx += 18; }
+      else { keyBox(ctx, hx, hy, col); hx += 14; }
+      ctx.fillStyle = TH.ink; ctx.font = F_HEAD;
       ctx.fillText(t.name, hx, hy); hx += ctx.measureText(t.name).width + 8;
-      ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = TH.ink2;
+      ctx.font = F_TEXT; ctx.fillStyle = TH.ink2;
       const st = t.stats || {};
       const sum = t.error ? '（' + t.error + '）' : `均值 ${fmtDepth(st.mean)}× · 中位数 ${fmtDepth(st.median)}× · 覆盖度 ${st.coverage != null ? st.coverage.toFixed(2) : '—'}%`;
       ctx.fillText(sum, hx, hy); hx += ctx.measureText(sum).width + 22;
     }
     if (heat && gi === 0) {
-      // colour scale legend (shared by all samples): 0 -> top
-      const lw = 110, lx = X1 - lw - ctx.measureText(fmtCompact(top) + '×').width - 6;
-      ctx.textAlign = 'right'; ctx.fillStyle = TH.ink2; ctx.fillText('0', lx - 4, hy);
+      // colour scale (shared by all samples): 0 -> top
+      const lw = 110, lx = X1 - lw;
+      ctx.font = F_TICK; ctx.textAlign = 'right'; ctx.fillStyle = TH.ink2; ctx.fillText('0', lx - 5, hy);
       for (let q = 0; q < 44; q++) { ctx.fillStyle = heatColor(q / 43); ctx.fillRect(lx + q * lw / 44, hy - 4, lw / 44 + 0.5, 8); }
-      ctx.textAlign = 'left'; ctx.fillStyle = TH.ink2; ctx.fillText(fmtCompact(top) + '×' + (S.disp.yscale === 'log' ? '（对数）' : ''), lx + lw + 4, hy);
-    } else if (!heat && !overlay && S.disp.yscale !== 'log') {
+      ctx.textAlign = 'left'; ctx.fillStyle = TH.ink2; ctx.fillText(fmtCompact(top) + '×' + (log ? ' 对数' : ''), X1 + 5, hy);
+    } else if (!heat && !overlay && !log) {
       const anyClip = grp.some(t => t.segs.some(ts => ts.mean.some(v => v > top)));
-      if (anyClip) { ctx.textAlign = 'right'; ctx.fillStyle = TH.ink2; ctx.fillText(`Y 上限 ${fmtCompact(top)}（部分高峰超出，悬停可查看）`, X1, hy); }
+      if (anyClip) { const m = `Y 上限 ${fmtCompact(top)}（部分高峰超出，悬停可查看）`; ctx.font = F_TICK; if (hx + ctx.measureText(m).width < W - 6) { ctx.textAlign = 'right'; ctx.fillStyle = TH.ink2; ctx.fillText(m, W - 6, hy); } }
     }
+    // reference lines: the mean, or the threshold of a comparison
+    if (cmpMode) { if (S.cmp.T <= top) refLine(ctx, X0, X1, Y(S.cmp.T), [S.cmp.T + '×'], true); }
+    else if (S.disp.meanLine && !overlay && !heat && grp.length === 1 && grp[0].stats && grp[0].stats.mean > 0 && grp[0].stats.mean <= top)
+      refLine(ctx, X0, X1, Y(grp[0].stats.mean), ['均值', fmtDepth(grp[0].stats.mean) + '×']);
     // data
-    ctx.save(); ctx.beginPath(); ctx.rect(X0, P.y0 - 1, X1 - X0, P.h + 1); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.rect(X0, P.y0 - 1, X1 - X0, P.h + 2); ctx.clip();
+    if (cmpMode && grp.length === 2 && (style === 'area' || style === 'step')) { // what both have, and where one has more
+      grp[0].segs.forEach((ta, k) => {
+        const ds = d.segs[k], xs = xm.segs.find(s => s.chrom === ds.chrom), tb = grp[1].segs[k];
+        if (!xs || !ds.n || !tb) return;
+        const [i0, i1] = inView(ds, xs), range = pxRange(ds, xs), A = i => ta.mean[i], B = i => tb.mean[i], lo = i => Math.min(ta.mean[i], tb.mean[i]);
+        fillBetween(ctx, range, i0, i1, () => 0, lo, Y, hexA(TH.ink2, 0.10));
+        fillBetween(ctx, range, i0, i1, lo, A, Y, hexA(tColor(grp[0]), 0.22));
+        fillBetween(ctx, range, i0, i1, lo, B, Y, hexA(TH.ink2, 0.28));
+      });
+    }
     for (const t of grp) {
       const col = tColor(t);
       t.segs.forEach((ts, k) => {
         const ds = d.segs[k];
         const xs = xm.segs.find(s => s.chrom === ds.chrom);
         if (!xs || !ds.n) return;
-        const i0 = clamp(Math.floor(xs.start / ds.unit) - ds.firstUnit, 0, ds.n - 1);
-        const i1 = clamp(Math.floor((xs.end - 1) / ds.unit) - ds.firstUnit, 0, ds.n - 1);
+        const [i0, i1] = inView(ds, xs);
         const env = S.disp.env === 'base' ? [ts.minD, ts.maxD] : S.disp.env === 'bin' && ts.minM ? [ts.minM, ts.maxM] : null;
         const stepPath = (arr, move, rev) => {
           if (!rev) {
@@ -1158,14 +1274,19 @@ function drawPlot(ctx, W, H, opts) {
             }
           }
         };
+        const area = arr => {
+          const [a0] = unitRange(ds, i0), [, b1] = unitRange(ds, i1);
+          ctx.beginPath(); ctx.moveTo(g2px(xs, Math.max(a0, xs.start)), base); stepPath(arr, false, false);
+          ctx.lineTo(g2px(xs, Math.min(b1, xs.end)), base); ctx.closePath();
+        };
         const cx = i => { const [a, b] = unitRange(ds, i); return (g2px(xs, Math.max(a, xs.start)) + g2px(xs, Math.min(b, xs.end))) / 2; };
         const polyline = arr => { for (let i = i0; i <= i1; i++) { const x = cx(i), y = Y(arr[i]); if (i === i0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } };
         const strokeIt = (w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); ctx.lineJoin = 'miter'; ctx.lineCap = 'butt'; };
         if (heat) {
           // one colour per point; merge runs with the same colour
-          const fv = v => S.disp.yscale === 'log' ? Math.log10(1 + Math.max(0, v)) / Math.log10(1 + top) : v / top;
+          const fv = v => log ? Math.log10(1 + Math.max(0, v)) / Math.log10(1 + top) : v / top;
           let runStart = null, runCol = null, runEnd = 0;
-          const flush = () => { if (runStart != null) { ctx.fillStyle = runCol; ctx.fillRect(runStart, P.y0, Math.max(runEnd - runStart, 0.75), P.h); } };
+          const flush = () => { if (runStart != null) { ctx.fillStyle = runCol; ctx.fillRect(runStart, P.y0, Math.max(runEnd - runStart + 0.3, 0.75), P.h); } };
           for (let i = i0; i <= i1; i++) {
             const [a, b] = unitRange(ds, i);
             const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end));
@@ -1178,18 +1299,20 @@ function drawPlot(ctx, W, H, opts) {
         }
         if (env && style !== 'bar') {
           ctx.beginPath(); stepPath(env[1], true, false); stepPath(env[0], false, true); ctx.closePath();
-          ctx.fillStyle = hexA(col, overlay ? 0.10 : 0.18); ctx.fill();
+          ctx.fillStyle = hexA(col, overlay || cmpMode ? 0.12 : 0.22); ctx.fill();
         }
         ctx.globalAlpha = markAlpha;
-        if (style === 'bar') {
-          ctx.fillStyle = col;
+        if (style === 'bar' && pxPerUnit < 4) { // too narrow for gaps: one shape
+          area(ts.mean); ctx.fillStyle = hexA(col, 0.85); ctx.fill();
+        } else if (style === 'bar') {
+          ctx.fillStyle = col; ctx.globalAlpha = 0.9 * markAlpha;
           for (let i = i0; i <= i1; i++) {
             const [a, b] = unitRange(ds, i);
             const xa = g2px(xs, Math.max(a, xs.start)), xb = g2px(xs, Math.min(b, xs.end));
             const w = xb - xa, gap = w >= 10 ? 2 : w >= 4 ? 1 : 0;
             const y = Y(ts.mean[i]), hgt = base - y;
             if (hgt <= 0.2) continue;
-            const r = Math.min(4, (w - gap) / 2, hgt);
+            const r = Math.min(2.5, (w - gap) / 3, hgt);
             ctx.beginPath(); roundTop(ctx, xa + gap / 2, y, w - gap, hgt, r); ctx.fill();
             if (env && env[1][i] > ts.mean[i] && w >= 3) {
               ctx.fillStyle = hexA(col, 0.22);
@@ -1198,20 +1321,15 @@ function drawPlot(ctx, W, H, opts) {
             }
           }
         } else if (style === 'area' || style === 'step') {
-          if (style === 'area' && t.kind !== 'B') {
-            const [a0] = unitRange(ds, i0), [, b1] = unitRange(ds, i1);
-            ctx.beginPath(); ctx.moveTo(g2px(xs, Math.max(a0, xs.start)), base); stepPath(ts.mean, false, false);
-            ctx.lineTo(g2px(xs, Math.min(b1, xs.end)), base); ctx.closePath();
-            ctx.fillStyle = hexA(col, overlay ? 0.06 : 0.12); ctx.fill();
-          }
+          if (style === 'area' && !cmpMode) { area(ts.mean); ctx.fillStyle = hexA(col, overlay ? 0.07 : 0.2); ctx.fill(); }
           ctx.beginPath(); stepPath(ts.mean, true, false); strokeIt(lineW);
         } else {
           if (style === 'line') { ctx.beginPath(); polyline(ts.mean); strokeIt(lineW); }
           if (style === 'pointline') {
-            ctx.globalAlpha = markAlpha * 0.55; ctx.beginPath(); polyline(ts.mean); strokeIt(Math.max(0.75, lineW * 0.5)); ctx.globalAlpha = markAlpha;
+            ctx.globalAlpha = markAlpha * 0.5; ctx.beginPath(); polyline(ts.mean); strokeIt(Math.max(0.75, S.disp.lineW > 0 ? lineW * 0.5 : 1)); ctx.globalAlpha = markAlpha;
           }
           if (style === 'point' || style === 'pointline') {
-            const big = style === 'pointline' && ptR >= 3.5 && i1 - i0 < 400;
+            const big = style === 'pointline' && ptR >= 2 && i1 - i0 < 400;
             if (big) { // markers with a surface ring so they read over the line
               ctx.fillStyle = TH.surface; ctx.beginPath();
               for (let i = i0; i <= i1; i++) { const x = cx(i), y = Y(ts.mean[i]); ctx.moveTo(x + ptR + 1.5, y); ctx.arc(x, y, ptR + 1.5, 0, Math.PI * 2); }
@@ -1230,48 +1348,23 @@ function drawPlot(ctx, W, H, opts) {
           strokeIt(Math.max(2, lineW));
         }
       });
-      if (S.disp.meanLine && t.stats && t.stats.mean > 0 && !overlay && !heat) {
-        const y = Math.round(Y(t.stats.mean)) + 0.5;
-        ctx.strokeStyle = hexA(col, 0.75); ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X1, y); ctx.stroke();
-      }
     }
     ctx.restore();
-    if (S.disp.meanLine && !overlay && !heat) {
-      for (const t of grp) {
-        if (!(t.stats && t.stats.mean > 0)) continue;
-        const y = Y(t.stats.mean);
-        if (y < P.y0 + 6) continue;
-        const label = `均值 ${fmtDepth(t.stats.mean)}×`;
-        ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-        const w = ctx.measureText(label).width + 8;
-        ctx.fillStyle = hexA(TH.surface, 0.85); ctx.fillRect(X1 - w - 2, y - 15, w, 13);
-        ctx.fillStyle = TH.ink2; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic'; ctx.fillText(label, X1 - 6, y - 4);
-      }
-    }
   });
   // GC panel
   if (withGC && L.gcPanel) {
     const P = L.gcPanel;
     const Y = v => P.y0 + P.h - clamp(v / 100, 0, 1) * P.h;
-    ctx.fillStyle = TH.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText('GC 含量 (%)', X0, P.head + M.head / 2 + 1);
-    ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'right';
-    for (const tv of [0, 50, 100]) {
-      const y = Math.round(Y(tv)) + 0.5;
-      ctx.strokeStyle = tv === 0 ? TH.axis : TH.grid; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X1, y); ctx.stroke();
-      ctx.fillStyle = TH.ink2; ctx.fillText(String(tv), X0 - 8, y);
-    }
+    ctx.fillStyle = TH.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = F_HEAD;
+    ctx.fillText('GC 含量 (%)', X0, P.head + M.head / 2 - 1);
+    drawScale(ctx, P, P.h, [0, 50, 100], Y, X0, X1, String, '');
     ctx.save(); ctx.beginPath(); ctx.rect(X0, P.y0, X1 - X0, P.h); ctx.clip();
-    ctx.strokeStyle = TH.gc; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+    ctx.strokeStyle = TH.ink2; ctx.lineWidth = 1; ctx.lineJoin = 'round';
     d.segs.forEach((ds, k) => {
       const xs = xm.segs.find(s => s.chrom === ds.chrom);
       const arr = d.gc[k];
       if (!xs || !arr) return;
-      const i0 = clamp(Math.floor(xs.start / ds.unit) - ds.firstUnit, 0, ds.n - 1), i1 = clamp(Math.floor((xs.end - 1) / ds.unit) - ds.firstUnit, 0, ds.n - 1);
+      const [i0, i1] = inView(ds, xs);
       ctx.beginPath(); let pen = false;
       for (let i = i0; i <= i1; i++) {
         if (arr[i] < 0) { pen = false; continue; }
@@ -1284,94 +1377,101 @@ function drawPlot(ctx, W, H, opts) {
     });
     ctx.restore();
   }
-  // gene annotation track
-  if (L.annotPanel && L.annot) {
-    const P = L.annotPanel, A = L.annot;
-    const hy = P.head + M.head / 2 + 1;
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = TH.ink;
-    ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillText('基因', X0, hy);
-    ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.fillStyle = TH.ink2;
-    const nm = S.annot.path.split(/[\\/]/).pop();
-    let note = `${nm} · 本区域 ${fmtInt(A.items.length)} 个`;
-    if (S.genes && S.genes.truncated) note += '（区域太大，只显示最长的 3000 个，放大可看全部）';
-    if (A.hidden) note += ` · 另有 ${A.hidden} 个因重叠未显示`;
-    if (!A.items.length) note = S.genes ? `${nm} · 本区域没有基因` : `${nm} · 读取中…`;
-    ctx.fillText(note, X0 + 34, hy);
-    ctx.save(); ctx.beginPath(); ctx.rect(X0, P.y0 - 2, X1 - X0, P.h + 4); ctx.clip();
-    const xs = A.xs;
-    const px = gx => g2px(xs, clamp(gx, xs.start, xs.end));
-    for (const it of A.items) {
-      if (it.row >= MAXROWS) continue;
-      const g = it.g, yc = Math.round(P.y0 + it.row * ROWH + 8) + 0.5;
-      const hl = S.hlGene === g.id || (H.gene && H.gene.g.id === g.id);
-      const ink = hl ? TH.accent : TH.ink, ink2 = hl ? TH.accent : TH.ink2;
-      ctx.strokeStyle = ink2; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(it.x0, yc); ctx.lineTo(Math.max(it.x1, it.x0 + 1), yc); ctx.stroke();
-      if (g.ex || g.cds) {
-        ctx.fillStyle = ink2;
-        for (const [a, b] of g.ex || []) { if (b > xs.start && a < xs.end) { const x = px(a); ctx.fillRect(x, yc - 3.5, Math.max(1, px(b) - x), 7); } }
-        ctx.fillStyle = ink;
-        for (const [a, b] of g.cds || []) { if (b > xs.start && a < xs.end) { const x = px(a); ctx.fillRect(x, yc - 5.5, Math.max(1, px(b) - x), 11); } }
-        if (!(g.ex && g.ex.length) && !(g.cds && g.cds.length)) { ctx.fillStyle = ink2; ctx.fillRect(it.x0, yc - 3, Math.max(1, it.x1 - it.x0), 6); }
-      } else { ctx.fillStyle = ink2; ctx.fillRect(it.x0, yc - 3, Math.max(1, it.x1 - it.x0), 6); }
-      // strand chevrons along the intron line
-      if ((g.st === '+' || g.st === '-') && it.x1 - it.x0 > 28) {
-        ctx.strokeStyle = ink2; ctx.lineWidth = 1; ctx.beginPath();
-        const d = g.st === '+' ? 1 : -1;
-        for (let x = it.x0 + 14; x < it.x1 - 8; x += 26) { ctx.moveTo(x - 2 * d, yc - 3); ctx.lineTo(x + d, yc); ctx.lineTo(x - 2 * d, yc + 3); }
+  if (L.annotPanel && L.annot) drawGenes(ctx, L, X0, X1);
+  drawXAxis(ctx, W, xm, X0, X1, L.H - M.bottom + 7);
+  if (opts.title) {
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = TH.ink2; ctx.font = '10px ' + FONT;
+    ctx.fillText(opts.title, X0, L.H + 6);
+  }
+  return { xm, geo, X0, X1, style };
+}
+// gene annotation track: lines for introns with arrows for the strand, boxes for exons, higher ones for coding parts
+function drawGenes(ctx, L, X0, X1) {
+  const P = L.annotPanel, A = L.annot, hy = P.head + M.head / 2 - 1;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = TH.ink; ctx.font = F_HEAD;
+  ctx.fillText('基因', X0, hy);
+  ctx.font = F_TEXT; ctx.fillStyle = TH.ink2;
+  const nm = S.annot.path.split(/[\\/]/).pop();
+  let note = `${nm} · 本区域 ${fmtInt(A.items.length)} 个`;
+  if (S.genes && S.genes.truncated) note += '（区域太大，只显示最长的 3000 个，放大可看全部）';
+  if (A.hidden) note += ` · 另有 ${A.hidden} 个因重叠未显示`;
+  if (!A.items.length) note = S.genes ? `${nm} · 本区域没有基因` : `${nm} · 读取中…`;
+  ctx.fillText(note, X0 + 34, hy);
+  ctx.save(); ctx.beginPath(); ctx.rect(X0, P.y0 - 2, X1 - X0, P.h + 6); ctx.clip();
+  const xs = A.xs, px = gx => g2px(xs, clamp(gx, xs.start, xs.end));
+  for (const it of A.items) {
+    if (it.row >= MAXROWS) continue;
+    const g = it.g, yc = Math.round(P.y0 + it.row * ROWH + 7) + 0.5;
+    const hl = S.hlGene === g.id || (H.gene && H.gene.g.id === g.id);
+    const exon = hl ? TH.accent : TH.exon, intron = hl ? TH.accent : TH.intron;
+    hLine(ctx, it.x0, Math.max(it.x1, it.x0 + 1), yc, intron);
+    const boxes = [];
+    const box = (a, b, h, r) => {
+      if (b <= xs.start || a >= xs.end) return;
+      const xa = px(a), xb = Math.max(px(b), xa + 1);
+      ctx.fillStyle = exon; ctx.beginPath(); roundRectPath(ctx, xa, yc - h / 2, xb - xa, h, r); ctx.fill();
+      boxes.push([xa, xb]);
+    };
+    for (const [a, b] of g.ex || []) box(a, b, 5, 1);
+    for (const [a, b] of g.cds || []) box(a, b, 11, 1.5);
+    if (!(g.ex && g.ex.length) && !(g.cds && g.cds.length)) box(g.s, g.e, 6, 1.5);
+    // strand: arrows on the line, and in the surface colour on wide boxes
+    if ((g.st === '+' || g.st === '-') && it.x1 - it.x0 > 20) {
+      const d = g.st === '+' ? 1 : -1, on = [], off = [];
+      for (let x = it.x0 + 11; x < it.x1 - 6; x += 22) {
+        if (boxes.every(b => x + 4 < b[0] || x - 4 > b[1])) on.push(x);
+        else if (boxes.some(b => x - 5 > b[0] && x + 5 < b[1])) off.push(x);
+      }
+      for (const [list, col] of [[on, intron], [off, TH.surface]]) {
+        if (!list.length) continue;
+        ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath();
+        for (const x of list) { ctx.moveTo(x - 1.5 * d, yc - 2.5); ctx.lineTo(x + 1.5 * d, yc); ctx.lineTo(x - 1.5 * d, yc + 2.5); }
         ctx.stroke();
       }
-      const lw = textW(g.name);
-      if (it.lx1 - it.lx0 >= lw - 0.5) {
-        ctx.fillStyle = hl ? TH.accent : TH.ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        ctx.fillText(g.name, clamp((it.x0 + it.x1) / 2, X0 + lw / 2, X1 - lw / 2), yc + 7);
-      }
     }
-    ctx.restore();
+    const lw = textW(g.name);
+    if (it.lx1 - it.lx0 >= lw - 0.5) {
+      ctx.fillStyle = hl ? TH.accent : TH.ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.font = F_NAME;
+      ctx.fillText(g.name, clamp((it.x0 + it.x1) / 2, X0 + lw / 2, X1 - lw / 2), yc + 7.5);
+    }
   }
-  // x axis
-  const yAxis = L.H - M.bottom + 4;
-  ctx.strokeStyle = TH.axis; ctx.lineWidth = 1;
-  ctx.fillStyle = TH.ink2; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
-  ctx.font = '11px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.restore();
+}
+function drawXAxis(ctx, W, xm, X0, X1, y) {
+  y = Math.round(y) + 0.5;
+  ctx.font = F_TICK; ctx.fillStyle = TH.ink2; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+  hLine(ctx, X0, X1, y, TH.axis);
   if (xm.genome) {
     let lastX = -1e9;
     for (const s of xm.segs) {
       const cx = (s.px0 + s.px1) / 2, w = ctx.measureText(s.chrom).width;
       if (s.px1 - s.px0 < 6 || cx - w / 2 < lastX + 6) continue;
-      ctx.fillText(s.chrom.replace(/^chr/, ''), cx, yAxis + 2); lastX = cx + w / 2;
+      ctx.fillText(s.chrom.replace(/^chr/, ''), cx, y + 6.5); lastX = cx + w / 2;
     }
-  } else {
-    const xs = xm.segs[0];
-    const span = xs.end - xs.start;
-    const step = niceStep(span / Math.max(2, (X1 - X0) / 120));
-    const first = Math.ceil((xs.start) / step) * step;
-    for (let g = first; g <= xs.end; g += step) {
-      const x = Math.round(g2px(xs, g)) + 0.5;
-      ctx.beginPath(); ctx.moveTo(x, yAxis - 4); ctx.lineTo(x, yAxis); ctx.stroke();
-      const lab = fmtPos(g, step), lw = ctx.measureText(lab).width;
-      ctx.fillText(lab, clamp(x, lw / 2 + 2, W - lw / 2 - 2), yAxis + 2);
-    }
-    ctx.beginPath(); ctx.moveTo(X0, yAxis - 4.5); ctx.lineTo(X1, yAxis - 4.5); ctx.stroke();
+    ctx.font = F_TEXT; ctx.fillText('染色体', (X0 + X1) / 2, y + 21);
+    return;
   }
-  if (opts.title) {
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = TH.ink2;
-    ctx.fillText(opts.title, X0, L.H - 4);
+  // round steps at least 70 px apart, or more if the numbers are long
+  const xs = xm.segs[0], perPx = (xs.end - xs.start) / (X1 - X0);
+  let step, unit, name, lab;
+  for (let w = 70; ; w *= 1.5) {
+    step = Math.max(1, niceStep(perPx * w));
+    [unit, name] = step >= 1e5 ? [1e6, 'Mb'] : step >= 1e3 ? [1e3, 'kb'] : [1, 'bp'];
+    const n = Math.max(0, -Math.floor(Math.log10(step / unit) + 1e-9));
+    lab = g => (g / unit).toLocaleString('en-US', { minimumFractionDigits: n, maximumFractionDigits: n });
+    if (ctx.measureText(lab(xs.end)).width + 16 < step / perPx || w > X1 - X0) break;
   }
-  return { xm, geo, X0, X1, style };
+  for (let g = Math.ceil(xs.start / step) * step; g <= xs.end; g += step) {
+    const x = Math.round(g2px(xs, g)) + 0.5;
+    ctx.strokeStyle = TH.axis; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 4); ctx.stroke();
+    ctx.fillText(lab(g), x, y + 6.5);
+  }
+  ctx.font = F_TEXT; ctx.fillText(`${xs.chrom} 上的位置 (${name})`, (X0 + X1) / 2, y + 21);
 }
 function roundTop(ctx, x, y, w, h, r) {
   if (r <= 0.5) { ctx.rect(x, y, w, h); return; }
   ctx.moveTo(x, y + h); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h); ctx.closePath();
-}
-function fmtPos(g, step) {
-  if (step >= 1e5 && g >= 1e6 && g % 1e6 === 0) return fmtInt(g / 1e6) + ' Mb';
-  if (step >= 1e6) return +(g / 1e6).toFixed(Math.max(0, -Math.floor(Math.log10(step / 1e6) + 1e-9))) + ' Mb';
-  if (step >= 1e3 && g >= 1e4) return +(g / 1e3).toFixed(Math.max(0, -Math.floor(Math.log10(step / 1e3) + 1e-9))) + ' kb';
-  return fmtInt(g);
 }
 
 // canvas helpers
@@ -1499,6 +1599,12 @@ function drawOverlay() {
         const sub = document.createElement('div'); sub.className = 'sub';
         sub.textContent = `只在 A ${fmtDepth(ts.aOnly[i])}× · 只在 B ${fmtDepth(ts.bOnly[i])}×` + (ts.cnt[i] ? ` · 计数方式 ${fmtDepth(ts.cnt[i])}×` : '') + ' · 单击查看原因和 reads';
         tip.append(sub);
+        if (ts.below) {
+          const T = S.cmp.T, pc = v => +(100 * v).toFixed(1) + '%', s2 = document.createElement('div'); s2.className = 'sub';
+          s2.textContent = b - a <= 1 ? `${T}×：` + (ts.below[i] ? '新下穿' : ts.above[i] ? '新上穿' : ts.low[i] ? '持续低覆盖' : '持续达标') :
+            `${T}×：新下穿 ${pc(ts.below[i])}，新上穿 ${pc(ts.above[i])}，持续低覆盖 ${pc(ts.low[i])} 的碱基`;
+          tip.append(s2);
+        }
       } else if (b - a > 1) {
         const sub = document.createElement('div'); sub.className = 'sub';
         let txt = `覆盖 ${ts.cov[i]}% · 逐碱基 ${fmtInt(ts.minD[i])}–${fmtInt(ts.maxD[i])}`;
@@ -1797,16 +1903,16 @@ function policyText(f) {
   if (f.noIdentDrop) p.push('去除一致度未知');
   if (f.minLen > 0) p.push(`比对长度≥${f.minLen}`);
   if (f.minBaseQ > 0) p.push(`碱基质量≥${f.minBaseQ}`);
-  if (f.noQualDrop) p.push('去除无碱基质量');
+  if (f.noQualDrop) p.push('去除无碱基质量'); else if (f.noSeqDrop) p.push('去除无序列');
   if (f.countDel) p.push('计入缺失');
-  if (f.noOverlap) p.push('配对重叠计一次');
+  if (f.noOverlap) p.push(f.overlapFirst ? '配对重叠只计先到的一端' : '配对重叠计一次');
   return p.length ? p.join(' · ') : '默认规则';
 }
 function cmpQuery(sel, fileId) {
   const v = S.view;
   const r = sel || { chrom: v.chrom, start: v.start, end: v.end };
   return { files: [fileId], file: fileId, mode: 'region', chrom: r.chrom, start: Math.floor(r.start), end: Math.ceil(r.end), bin: 1, px: 1000,
-    filter: { ...S.filter }, filterB: { ...S.cmp.filter }, thresholds: [S.cmp.T], limit: 300 };
+    filter: { ...S.filter }, filterB: { ...S.cmp.filter }, thresholds: [S.cmp.T], sens: !!S.cmp.sens, limit: 300 };
 }
 function evFile() {
   const vis = S.files.filter(f => f.visible && f.index);
@@ -1867,10 +1973,17 @@ function renderCmpPane() {
   const note = document.createElement('div'); note.className = 'muted'; note.style.fontSize = '11px'; note.style.marginTop = '4px';
   note.textContent = '深度和单位为 read-bases（各碱基深度之和）。差 = 只在 A − 只在 B + 计数方式；中位数等统计由 A、B 各自独立计算。';
   wrap.append(note);
+  if (S.cmp.sens && d.compare.some(c => c.checked)) {
+    const bad = d.compare.filter(c => c.exceed), s = document.createElement('div'); s.className = 'evsum';
+    s.textContent = bad.length ? bad.map(c => `${c.name}：敏感性检查发现 ${fmtInt(c.exceed)} 个位置 B > A，第一个在 ${d.segs[0].chrom}:${fmtInt(c.exceedPos)}（A ${c.exceedA}×，B ${c.exceedB}×），请报告此问题`).join('；') :
+      '敏感性检查：规则 B 去除不可判断的 reads 后，逐位点深度处处不增（B ≤ A）；下穿的位置就是结论依赖这些 reads 的位置。';
+    wrap.append(s);
+  }
+  renderFlips(wrap, ef);
   // reasons for the evidence sample (view, or the selected range)
   const ev = S.evid;
   const cs = d.compare.find(c => ef && c.id === ef.id);
-  const reasons = ev && ev.reasons ? ev.reasons : cs ? cs.reasons : [];
+  const reasons = (ev && ev.reasons) || (cs && cs.reasons) || [];
   const h2 = document.createElement('h5');
   h2.textContent = `差异原因（互斥组合）· ${ef ? ef.name : ''} · ` + (ev && ev.chrom ? `${ev.chrom}:${fmtInt(ev.start + 1)}-${fmtInt(ev.end)}` : '当前视图');
   wrap.append(h2);
@@ -1934,6 +2047,60 @@ function renderCmpPane() {
     });
   }
 }
+// Threshold intervals: where the state at T changes, by state, gene and size;
+// a click selects the interval and reads back its evidence.
+const FLIP_ZH = { newly_below: '新下穿', newly_above: '新上穿', always_low: '持续低覆盖', always_sufficient: '持续达标' };
+S.flipQ = { states: 'below', gene: '', feature: 'CDS', minLen: 1, merge: 0 };
+const whyZh = w => w === '-' ? '—' : w.split(';').map(x => { const [k, n] = x.split('='), [c, r] = k.split(':'); return r ? `${KIND_ZH[c] || c}：${zhReasons(r)} ${fmtInt(+n)}` : x; }).join('；');
+async function loadFlips() {
+  const f = evFile();
+  if (!f || !cmpActive()) return;
+  S.flips = { loading: true }; renderCmpPane();
+  const seq = S.flipSeq = (S.flipSeq || 0) + 1;
+  try { const r = await api('/api/flips', { ...cmpQuery(null, f.id), ...S.flipQ, limit: 500 }); if (seq === S.flipSeq) S.flips = r; } catch (e) { if (seq === S.flipSeq) S.flips = { error: e.message }; }
+  if (seq === S.flipSeq) renderCmpPane();
+}
+function renderFlips(wrap, ef) {
+  const h = document.createElement('h5'); h.textContent = `阈值区间（${S.cmp.T}×）· ${ef ? ef.name : ''}`; wrap.append(h);
+  const bar = document.createElement('div'); bar.className = 'gsbar'; bar.style.padding = '0 0 6px'; wrap.append(bar);
+  const sel = document.createElement('select'); sel.className = 'field'; sel.id = 'flState'; sel.title = '列出哪种区间';
+  [['below', '新下穿（A 达标而 B 不达标）'], ['above', '新上穿'], ['changes', '两种变化'], ['low', '持续低覆盖'], ['all', '全部四种']].forEach(([v, t]) => sel.append(new Option(t, v)));
+  sel.value = S.flipQ.states; sel.onchange = () => { S.flipQ.states = sel.value; loadFlips(); };
+  const inp = (id, ph, w, val, set, title) => { const x = document.createElement('input'); x.className = 'field'; x.id = id; x.placeholder = ph; x.style.width = w + 'px'; x.value = val; x.title = title; x.onchange = () => { set(x.value.trim()); if (S.flips) loadFlips(); }; return x; };
+  const gene = inp('flGene', '只看基因', 110, S.flipQ.gene, v => { S.flipQ.gene = v; }, '基因名或 ID，逗号分隔；需要已加载注释');
+  const ft = document.createElement('select'); ft.className = 'field'; [['CDS', 'CDS'], ['exon', '外显子'], ['gene', '整个基因']].forEach(([v, t]) => ft.append(new Option(t, v)));
+  ft.value = S.flipQ.feature; ft.onchange = () => { S.flipQ.feature = ft.value; if (S.flipQ.gene && S.flips) loadFlips(); };
+  const ml = inp('flMin', '1', 52, S.flipQ.minLen, v => { S.flipQ.minLen = Math.max(1, Math.round(+v) || 1); }, '只列不短于此长度 (bp) 的区间');
+  const lb = t => { const s = document.createElement('span'); s.className = 'lbl'; s.textContent = t; return s; };
+  const go = document.createElement('button'); go.className = 'btn primary'; go.id = 'flRun'; go.textContent = '列出区间'; go.onclick = loadFlips;
+  const dl = document.createElement('button'); dl.className = 'btn'; dl.textContent = '导出 BED'; dl.title = '下载全部区间（含基因和原因）'; dl.onclick = () => { const f = evFile(); if (f) download('/api/flips?download=1&q=' + encodeURIComponent(JSON.stringify({ ...cmpQuery(null, f.id), ...S.flipQ }))); };
+  const fig = document.createElement('span'); fig.className = 'grp'; fig.append(lb('对比图'));
+  [['svg', 'SVG'], ['pdf', 'PDF'], ['tsv', '数值表']].forEach(([k, t]) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = t; b.id = 'fig_' + k; b.title = '当前选择或视图的静态对比图：A/B 深度、正负贡献、阈值区间和基因'; b.onclick = () => { const f = evFile(); if (f) download(`/api/cmpfigure?format=${k}&q=` + encodeURIComponent(JSON.stringify({ ...cmpQuery(S.cmpSel && S.cmpSel.end - S.cmpSel.start >= 50 ? S.cmpSel : null, f.id), theme: document.documentElement.dataset.theme, lang: 'zh', width: 1200 }))); }; fig.append(b); });
+  const sp = document.createElement('span'); sp.className = 'spacer';
+  bar.append(sel, gene, ft, lb('≥'), ml, lb('bp'), go, dl, sp, fig);
+  const r = S.flips;
+  const msg = t => { const m = document.createElement('div'); m.className = 'muted'; m.textContent = t; wrap.append(m); };
+  if (!r) { msg('点「列出区间」，从“有多少碱基跌破阈值”跳到具体在哪里。'); return; }
+  if (r.loading) { msg('计算中…'); return; }
+  if (r.error) { msg(r.error); return; }
+  if (S.view.chrom !== r.chrom || S.view.start > r.start || S.view.end < r.end) { h.textContent += ` · ${r.chrom}:${fmtInt(r.start + 1)}-${fmtInt(r.end)}`; }
+  const parts = ['newly_below', 'newly_above', 'always_low', 'always_sufficient'].map((n, i) => [n, [1, 2, 0, 3][i]]).filter(([, i]) => r.n[i]).map(([n, i]) => `${FLIP_ZH[n]} ${fmtInt(r.n[i])} 段共 ${fmtInt(r.bases[i])} bp`);
+  msg((parts.join('；') || '没有符合条件的区间') + ` · 比较的 ${fmtInt(r.length)} bp 中` + (r.total > r.rows.length ? ` · 只显示前 ${fmtInt(r.rows.length)} 段` : ''));
+  if (!r.rows.length) return;
+  const box = document.createElement('div'); box.className = 'flbox'; wrap.append(box);
+  const t = document.createElement('table'); t.className = 'stats'; box.append(t);
+  const hr = t.createTHead().insertRow(); ['状态', '位置', '长度', 'A 均值', 'B 均值', 'A 最低', 'B 最低', '基因', '主要原因 (read-bases)', ''].forEach(c => { const th = document.createElement('th'); th.textContent = c; hr.append(th); });
+  const tb = t.createTBody();
+  for (const x of r.rows) {
+    const row = tb.insertRow(); row.style.cursor = 'pointer'; row.title = '单击查看这一段的原因和 reads';
+    if (S.cmpSel && S.cmpSel.chrom === r.chrom && S.cmpSel.start === x.start && S.cmpSel.end === x.end) row.className = 'sel';
+    cell(row, FLIP_ZH[x.state]); cell(row, `${r.chrom}:${fmtInt(x.start + 1)}-${fmtInt(x.end)}`); cell(row, fmtInt(x.bases), 'n');
+    cell(row, fmtDepth(x.meanA) + '×', 'n'); cell(row, fmtDepth(x.meanB) + '×', 'n'); cell(row, fmtInt(x.minA), 'n'); cell(row, fmtInt(x.minB), 'n');
+    cell(row, x.genes === '-' || !x.genes ? '—' : x.genes); cell(row, whyZh(x.why));
+    const z = cell(row, ''), b = document.createElement('button'); b.className = 'btn'; b.textContent = '放大'; b.onclick = e => { e.stopPropagation(); const p = Math.max(100, Math.round((x.end - x.start) * 0.5)); S.cmpSel = { chrom: r.chrom, start: x.start, end: x.end }; setView({ mode: 'region', chrom: r.chrom, start: Math.max(0, x.start - p), end: x.end + p }); }; z.append(b);
+    row.onclick = () => loadEvidence({ chrom: r.chrom, start: x.start, end: x.end });
+  }
+}
 function evDownload() {
   const f = evFile();
   if (!f || !cmpActive()) return;
@@ -1954,15 +2121,16 @@ function syncCmpUI() {
   $('#bMapq').value = b.mapq; $('#bExcl').value = b.excl; $('#bIncl').value = b.incl;
   $('#bMinIdent').value = fmtPct(b.minIdent || 0); $('#bMinLen').value = b.minLen || 0;
   $('#bDel').checked = b.countDel; $('#bOv').checked = b.noOverlap;
+  $('#bOvFirst').checked = b.noOverlap && !!b.overlapFirst; $('#bOvFirst').disabled = !b.noOverlap;
   $('#b255').value = b.mapq255Drop ? 'drop' : 'keep'; $('#bNoId').value = b.noIdentDrop ? 'drop' : 'keep';
-  $('#bMinBQ').value = b.minBaseQ || 0; $('#bNoQual').value = b.noQualDrop ? 'drop' : 'keep';
+  $('#bMinBQ').value = b.minBaseQ || 0; $('#bNoQual').value = b.noQualDrop ? 'drop' : b.noSeqDrop ? 'noseq' : 'keep';
   const mode = b.unique ? (b.primary ? 'both' : 'unique') : (b.primary ? 'primary' : 'all');
   $$('#bAlnSeg button').forEach(x => x.classList.toggle('on', x.dataset.v === mode));
   $('#cmpT').value = S.cmp.T;
   $('#cmpBtn').classList.toggle('on', S.cmp.on);
   $('#cmpBtn').textContent = S.cmp.on ? '对比中 ▾' : '对比 ▾';
 }
-function cmpChanged() { S.evid = null; S.cmpSel = null; syncCmpUI(); save(); if (S.cmp.on) requestData(); }
+function cmpChanged(sens) { S.cmp.sens = sens === true; S.evid = null; S.flips = null; S.cmpSel = null; syncCmpUI(); save(); if (S.cmp.on) requestData(); }
 function setupCompare() {
   $('#cmpBtn').onclick = e => { syncCmpUI(); togglePop('#cmpPop', e.currentTarget); };
   $('#cmpOn').onchange = e => { S.cmp.on = e.target.checked; S.evid = null; S.cmpSel = null; syncCmpUI(); save(); requestData(); };
@@ -1972,14 +2140,15 @@ function setupCompare() {
     S.cmp.filter[key] = v; cmpChanged();
   });
   intB('#bMapq', 'mapq', 255); intB('#bExcl', 'excl', 65535); intB('#bIncl', 'incl', 65535); intB('#bMinLen', 'minLen', 1e9); intB('#bMinBQ', 'minBaseQ', 93);
-  $('#bNoQual').onchange = e => { S.cmp.filter.noQualDrop = e.target.value === 'drop'; cmpChanged(); };
+  $('#bNoQual').onchange = e => { S.cmp.filter.noQualDrop = e.target.value === 'drop'; S.cmp.filter.noSeqDrop = e.target.value === 'noseq'; cmpChanged(); };
   $('#bMinIdent').addEventListener('change', e => {
     const v = +e.target.value;
     if (!Number.isFinite(v) || v < 0 || v > 100) { toast('一致度请输入 0–100（%）', true); syncCmpUI(); return; }
     S.cmp.filter.minIdent = Math.round(v * 100) / 10000; cmpChanged();
   });
   $('#bDel').onchange = e => { S.cmp.filter.countDel = e.target.checked; cmpChanged(); };
-  $('#bOv').onchange = e => { S.cmp.filter.noOverlap = e.target.checked; cmpChanged(); };
+  $('#bOv').onchange = e => { S.cmp.filter.noOverlap = e.target.checked; if (!e.target.checked) S.cmp.filter.overlapFirst = false; cmpChanged(); };
+  $('#bOvFirst').onchange = e => { S.cmp.filter.overlapFirst = e.target.checked; cmpChanged(); };
   $('#b255').onchange = e => { S.cmp.filter.mapq255Drop = e.target.value === 'drop'; cmpChanged(); };
   $('#bNoId').onchange = e => { S.cmp.filter.noIdentDrop = e.target.value === 'drop'; cmpChanged(); };
   $('#bAlnSeg').addEventListener('click', e => {
@@ -1989,18 +2158,122 @@ function setupCompare() {
   $('#bCopyA').onclick = () => { S.cmp.filter = { ...S.filter }; cmpChanged(); };
   $('#bPresetQ').onclick = () => { S.cmp.filter = { ...S.filter, mapq: Math.max(S.filter.mapq, 30) }; cmpChanged(); };
   $('#bPresetP').onclick = () => { S.cmp.filter = { ...S.filter, primary: true }; cmpChanged(); };
-  $('#bPresetU').onclick = () => { S.cmp.filter = { ...S.filter, mapq255Drop: true, noIdentDrop: true, noQualDrop: true }; cmpChanged(); };
+  $('#bPresetU').onclick = async () => { // the same derivation as compare -sensitivity
+    try {
+      const r = await api('/api/sensitivity', { filter: S.filter });
+      S.cmp.filter = { ...S.filter, ...r.filterB, mapq255Drop: !!r.filterB.mapq255Drop, noIdentDrop: !!r.filterB.noIdentDrop, noQualDrop: !!r.filterB.noQualDrop, noSeqDrop: !!r.filterB.noSeqDrop };
+      cmpChanged(true);
+    } catch (e) { toast(e.message, true); }
+  };
   $('#cmpT').addEventListener('change', e => {
     const v = Math.round(+e.target.value);
     if (!Number.isFinite(v) || v < 1 || v > 1e6) { toast('阈值请输入正整数', true); syncCmpUI(); return; }
     S.cmp.T = v; cmpChanged();
   });
-  $('#evSample').onchange = e => { S.evSample = e.target.value; loadEvidence(S.cmpSel); };
+  $('#evSample').onchange = e => { S.evSample = e.target.value; const had = S.flips; S.flips = null; loadEvidence(S.cmpSel); if (had) loadFlips(); };
   $('#evView').onclick = () => loadEvidence(null);
   $('#evDl').onclick = evDownload;
   $('#cmpMan').onclick = () => cmpManifest(false);
   $('#cmpZip').onclick = () => cmpManifest(true);
   syncCmpUI();
+}
+// ------------------------------------------------------------ analyses
+function syncAnaUI() {
+  const a = S.ana;
+  $$('#anaPop [data-ana]').forEach(x => { x.style.display = x.dataset.ana === a.kind ? '' : 'none'; });
+  $$('#anaSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === a.kind));
+  $('#anaVary').value = a.vary; $('#anaRules').value = a.rules; $('#anaT').value = a.T; $('#anaFrac').value = a.frac; $('#anaBed').value = a.bed;
+  $('#anaGenes').value = a.genes; $('#anaFeat').value = a.feat; $('#anaBatch').value = a.batch; $('#anaSearch').checked = a.search;
+  const fs = visibleFiles();
+  for (const [id, k] of [['#anaF1', 0], ['#anaF2', 1]]) {
+    const s = $(id), old = s.value; s.textContent = '';
+    fs.forEach(f => s.append(new Option(f.name, f.id)));
+    s.value = fs.some(f => f.id === old) ? old : (fs[k] || fs[0] || { id: '' }).id;
+  }
+  if (fs.length > 1 && $('#anaF1').value === $('#anaF2').value) $('#anaF2').value = fs.find(f => f.id !== $('#anaF1').value).id;
+}
+async function runAnalysis() {
+  const a = S.ana, v = S.view, fs = visibleFiles();
+  if (!v || !fs.length) { toast('请先打开有索引的 BAM 或 CRAM', true); return; }
+  if (a.kind !== 'cohort' && v.mode !== 'region') { toast('请先进入一条染色体或一个区域', true); return; }
+  const f = evFile() || fs[0];
+  const base = { files: [f.id], file: f.id, mode: 'region', chrom: v.chrom, start: v.start, end: v.end, bin: 1, px: 1000, filter: { ...S.filter }, filterB: { ...S.filter },
+    thresholds: [a.T], theme: document.documentElement.dataset.theme, lang: 'zh', width: clamp(Math.round($('#anaWrap').clientWidth || plotWidth()) - 24, 700, 1600) };
+  let path, body;
+  if (a.kind === 'scan') { path = '/api/scan'; body = { ...base, vary: a.vary.split(/[;；\n]/).map(x => x.trim()).filter(Boolean), rules: a.rules.split('\n').map(x => x.trim()).filter(Boolean) }; }
+  else if (a.kind === 'bamdiff') { const f1 = $('#anaF1').value, f2 = $('#anaF2').value; path = '/api/bamdiff'; body = { ...base, files: [f1], file: f1, file2: f2, search: a.search ? 'file' : 'region' }; }
+  else {
+    const batches = {};
+    a.batch.split('\n').forEach(l => { const i = l.lastIndexOf('='); if (i > 0) { const n = l.slice(0, i).trim(), x = fs.find(f => f.name === n || f.name.startsWith(n)); if (x) batches[x.id] = l.slice(i + 1).trim(); } });
+    path = '/api/cohort'; body = { files: fs.map(f => f.id), filter: { ...S.filter }, thresholds: [a.T], F: a.frac / 100, bed: a.bed.trim(), genes: a.genes.trim(), feature: a.feat, batches };
+  }
+  hidePops(); showTab('pAna');
+  const seq = S.anaSeq = (S.anaSeq || 0) + 1;
+  S.anaRes = { loading: true }; renderAna();
+  try {
+    const { job } = await api(path, body); S.anaJob = job;
+    const j = await waitJob(job, p => { if (seq === S.anaSeq) $('#anaMsg').textContent = `${p.stage || '计算中'} ${Math.round(p.progress * 100)}% · ${p.elapsed.toFixed(1)} s`; });
+    if (seq !== S.anaSeq) return;
+    S.anaRes = j.result;
+    if (j.result.url) window.open(j.result.url, '_blank');
+  } catch (e) { if (seq === S.anaSeq) S.anaRes = { error: e instanceof Cancelled ? '已取消' : e.message }; }
+  S.anaJob = null; renderAna();
+}
+function renderAna() {
+  const r = S.anaRes, w = $('#anaWrap'), msg = $('#anaMsg');
+  w.textContent = '';
+  $('#anaCancel').style.display = r && r.loading ? '' : 'none';
+  $('#anaSvg').disabled = !(r && r.svg); $('#anaCmd').disabled = !(r && r.command);
+  if (!r) return;
+  if (r.loading) { msg.textContent = '计算中…'; return; }
+  if (r.error) { msg.textContent = r.error; return; }
+  const h5 = t => { const h = document.createElement('h5'); h.textContent = t; w.append(h); };
+  const note = t => { const m = document.createElement('div'); m.className = 'muted'; m.style.fontSize = '11px'; m.style.marginTop = '4px'; m.textContent = t; w.append(m); };
+  const tbl = (head, rows) => { const t = document.createElement('table'); t.className = 'stats'; w.append(t); const hr = t.createTHead().insertRow(); head.forEach(c => { const th = document.createElement('th'); th.textContent = c; hr.append(th); }); const tb = t.createTBody(); rows.forEach(x => { const y = tb.insertRow(); x.forEach(v => cell(y, v, typeof v === 'string' && /^[+−-]?[\d,.]+[×%]?$/.test(v) ? 'n' : '')); }); return t; };
+  const picture = () => { const im = document.createElement('img'); im.alt = '分析图'; im.style.maxWidth = '100%'; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg); w.append(im); };
+  if (r.kind === 'scan') {
+    msg.textContent = `多规则扫描 · ${r.file} · ${r.rules.length} 条规则 · ${r.ms.toFixed(0)} ms`;
+    h5(`${r.T}×：${fmtInt(r.all)} bp 在所有规则下达标，${fmtInt(r.none)} bp 在所有规则下都不达标，${fmtInt(r.depends)} bp 的结论取决于规则`);
+    tbl(['规则', '与基准的不同', 'reads', '平均深度', `达到 ${r.T}×`, '新下穿', '新上穿', '只有它改变结论'], r.rules.map(x => [x.name + (x.base ? '（基准）' : ''), x.diff === '-' ? '—' : x.diff, fmtInt(x.reads), fmtDepth(x.mean) + '×', fmtInt(x.reach), fmtInt(x.below), fmtInt(x.above), fmtInt(x.only)]));
+    note('新下穿 / 新上穿为相对基准规则、逐碱基统计的 bp 数。');
+    picture();
+  } else if (r.kind === 'bamdiff') {
+    msg.textContent = `两个 BAM 比较 · 1：${r.name1} · 2：${r.name2} · ${r.ms.toFixed(0)} ms`;
+    h5(`深度和 ${fmtInt(r.sum1)} 与 ${fmtInt(r.sum2)} read-bases，差 ${fmtInt(r.sum1 - r.sum2)}；${r.T}×：${fmtInt(r.lost)} bp 只有 BAM 1 达标，${fmtInt(r.gained)} bp 只有 BAM 2 达标`);
+    (r.notes || []).forEach(note);
+    if (r.classes && r.classes.length) tbl(['类别', '记录', 'BAM 1 计入', 'BAM 2 计入', '差'], r.classes.map(x => [x.zh, fmtInt(x.records), fmtInt(x.b1), fmtInt(x.b2), fmtInt(x.b1 - x.b2)]));
+    note(`${fmtInt(r.same)} 条记录在两个文件中相同。各类之差相加等于深度差。`);
+    picture();
+    if (r.rows.length) {
+      h5(`计入碱基不同的记录：${fmtInt(r.total)} 条` + (r.total > r.rows.length ? `（显示前 ${fmtInt(r.rows.length)} 条）` : ''));
+      const c = k => r.header.indexOf(k), zh = Object.fromEntries((r.classes || []).map(x => [x.name, x.zh]));
+      const t = tbl(['类别', 'read 名', '端', '类型', 'BAM 1 位置', 'BAM 1 CIGAR', 'MAPQ', '结果', 'BAM 2 位置', 'BAM 2 CIGAR', 'MAPQ', '结果', '移动', '差', '说明'], r.rows.map(x => [zh[x[c('class')]] || x[c('class')], x[c('qname')], x[c('read_end')], { primary: '主', supplementary: '补充', secondary: '次要' }[x[c('type')]],
+        x[c('locus_1')], x[c('cigar_1')], x[c('mapq_1')], x[c('status_1')], x[c('locus_2')], x[c('cigar_2')], x[c('mapq_2')], x[c('status_2')], x[c('shift')], x[c('delta')], x[c('note')]]));
+      t.classList.add('ev');
+    }
+  } else if (r.kind === 'cohort') {
+    msg.textContent = '批量靶区矩阵';
+    h5(`${fmtInt(r.samples)} 个样本 × ${fmtInt(r.targets)} 个靶区，${fmtInt(r.low)} 个靶区至少在一个样本中低覆盖`);
+    const l = document.createElement('a'); l.href = r.url; l.target = '_blank'; l.textContent = '打开结果页面（可按批次筛选、排序）'; w.append(l);
+    (r.notes || []).forEach(note);
+  }
+}
+function setupAnalysis() {
+  $('#anaBtn').onclick = e => { syncAnaUI(); togglePop('#anaPop', e.currentTarget); };
+  $('#anaSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.ana.kind = b.dataset.v; syncAnaUI(); save(); } });
+  const bind = (id, key, conv) => { $(id).onchange = e => { const v = conv ? conv(e.target) : e.target.value; if (Number.isNaN(v)) { toast('请输入有效的数值', true); syncAnaUI(); return; } S.ana[key] = v; save(); }; };
+  bind('#anaVary', 'vary'); bind('#anaRules', 'rules'); bind('#anaBed', 'bed'); bind('#anaGenes', 'genes'); bind('#anaFeat', 'feat'); bind('#anaBatch', 'batch'); bind('#anaSearch', 'search', t => t.checked);
+  bind('#anaT', 'T', t => { const v = Math.round(+t.value); return v >= 1 && v <= 1e6 ? v : NaN; });
+  bind('#anaFrac', 'frac', t => { const v = +t.value; return v > 0 && v <= 100 ? v : NaN; });
+  $('#anaRun').onclick = runAnalysis;
+  $('#anaCancel').onclick = async () => { if (S.anaJob) { try { await api('/api/cancel', { id: S.anaJob }); } catch (e) { /* ignore */ } } };
+  $('#anaSvg').onclick = () => { if (S.anaRes && S.anaRes.svg) { const u = URL.createObjectURL(new Blob([S.anaRes.svg], { type: 'image/svg+xml' })); download(u, `${S.anaRes.kind}_${baseName()}.svg`); setTimeout(() => URL.revokeObjectURL(u), 10000); } };
+  $('#anaCmd').onclick = () => { const c = S.anaRes && S.anaRes.command; if (c) navigator.clipboard ? navigator.clipboard.writeText(c).then(() => toast('命令已复制，在终端运行可得到全部文件和复算清单'), () => toast(c)) : toast(c); };
+}
+function showTab(id) {
+  $$('.tab').forEach(x => x.classList.toggle('act', x.dataset.pane === id));
+  $$('.pane').forEach(p => p.classList.toggle('act', p.id === id));
+  $('#bottom').classList.remove('collapsed');
 }
 function showCmpTab() {
   $$('.tab').forEach(x => x.classList.toggle('act', x.dataset.pane === 'pCmp'));
@@ -2179,13 +2452,14 @@ function placeTip(e) {
 class SvgCtx {
   constructor(w, h) {
     this.w = w; this.h = h; this.out = []; this.defs = []; this.d = ''; this.stack = []; this.clipN = 0;
-    Object.assign(this, { fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, globalAlpha: 1, font: '11px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', lineJoin: 'miter', lineCap: 'butt', clipId: null });
+    Object.assign(this, { fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, globalAlpha: 1, dash: '', font: '11px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', lineJoin: 'miter', lineCap: 'butt', clipId: null });
     this.mc = document.createElement('canvas').getContext('2d');
   }
   st() { return { fillStyle: this.fillStyle, strokeStyle: this.strokeStyle, lineWidth: this.lineWidth, globalAlpha: this.globalAlpha, font: this.font, textAlign: this.textAlign, textBaseline: this.textBaseline, clipId: this.clipId, lineJoin: this.lineJoin, lineCap: this.lineCap }; }
   save() { this.stack.push(this.st()); }
   restore() { const s = this.stack.pop(); if (s) Object.assign(this, s); }
   setTransform() {} clearRect() {}
+  setLineDash(a) { this.dash = a.join(' '); }
   beginPath() { this.d = ''; }
   n(v) { return Math.round(v * 100) / 100; }
   moveTo(x, y) { this.d += `M${this.n(x)} ${this.n(y)}`; }
@@ -2196,27 +2470,30 @@ class SvgCtx {
   arc(x, y, r) { this.d += `M${this.n(x - r)} ${this.n(y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`; }
   attrs() { return (this.globalAlpha < 1 ? ` opacity="${this.globalAlpha}"` : '') + (this.clipId ? ` clip-path="url(#${this.clipId})"` : ''); }
   fill() { if (this.d) this.out.push(`<path d="${this.d}" fill="${this.fillStyle}"${this.attrs()}/>`); }
-  stroke() { if (this.d) this.out.push(`<path d="${this.d}" fill="none" stroke="${this.strokeStyle}" stroke-width="${this.lineWidth}" stroke-linejoin="${this.lineJoin}" stroke-linecap="${this.lineCap}"${this.attrs()}/>`); }
+  stroke() { if (this.d) this.out.push(`<path d="${this.d}" fill="none" stroke="${this.strokeStyle}" stroke-width="${this.lineWidth}" stroke-linejoin="${this.lineJoin}" stroke-linecap="${this.lineCap}"${this.dash ? ` stroke-dasharray="${this.dash}"` : ''}${this.attrs()}/>`); }
   fillRect(x, y, w, h) { this.out.push(`<rect x="${this.n(x)}" y="${this.n(y)}" width="${this.n(w)}" height="${this.n(h)}" fill="${this.fillStyle}"${this.attrs()}/>`); }
   clip() { const id = 'c' + (++this.clipN); this.defs.push(`<clipPath id="${id}"><path d="${this.d}"/></clipPath>`); this.clipId = id; }
   measureText(t) { this.mc.font = this.font; return this.mc.measureText(t); }
+  strokeRect(x, y, w, h) { this.beginPath(); this.rect(x, y, w, h); this.stroke(); }
+  textAttrs() {
+    const m = /^(italic\s+)?(?:(\d+)\s+)?(\d+(?:\.\d+)?)px/.exec(this.font) || [];
+    return `font-size="${m[3] || 11}"${m[2] ? ` font-weight="${m[2]}"` : ''}${m[1] ? ' font-style="italic"' : ''} fill="${this.fillStyle}"${this.attrs()}`;
+  }
+  esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  vText(t, x, y) { this.out.push(`<text transform="translate(${this.n(x)} ${this.n(y)}) rotate(-90)" dy="0.35em" text-anchor="middle" ${this.textAttrs()}>${this.esc(t)}</text>`); }
   fillText(t, x, y) {
     const anchor = { left: 'start', start: 'start', center: 'middle', right: 'end', end: 'end' }[this.textAlign] || 'start';
     const dy = { middle: '0.35em', top: '0.8em', hanging: '0.8em', alphabetic: '0', bottom: '-0.2em' }[this.textBaseline] || '0';
-    const m = /^(?:(\d+)\s+)?(\d+(?:\.\d+)?)px\s+(.*)$/.exec(this.font) || [];
-    const esc = String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    this.out.push(`<text x="${this.n(x)}" y="${this.n(y)}" dy="${dy}" text-anchor="${anchor}" font-size="${m[2] || 11}" ${m[1] ? `font-weight="${m[1]}"` : ''} font-family='${(m[3] || 'sans-serif').replace(/'/g, '"')}' fill="${this.fillStyle}"${this.attrs()}>${esc}</text>`);
+    this.out.push(`<text x="${this.n(x)}" y="${this.n(y)}" dy="${dy}" text-anchor="${anchor}" ${this.textAttrs()}>${this.esc(t)}</text>`);
   }
-  toString() { return `<svg xmlns="http://www.w3.org/2000/svg" width="${this.w}" height="${this.h}" viewBox="0 0 ${this.w} ${this.h}"><defs>${this.defs.join('')}</defs>${this.out.join('\n')}</svg>`; }
+  toString() { return `<svg xmlns="http://www.w3.org/2000/svg" width="${this.w}" height="${this.h}" viewBox="0 0 ${this.w} ${this.h}" font-family="'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif"><defs>${this.defs.join('')}</defs>${this.out.join('\n')}</svg>`; }
 }
 
 // ------------------------------------------------------------ export
-function exportTitle() {
-  const v = S.view, d = S.data;
-  const f = S.filter;
-  const where = v.mode === 'genome' ? '全基因组' : `${v.chrom}:${fmtInt(v.start + 1)}-${fmtInt(v.end)}`;
-  if (d.compare) return `${where} · bin ${fmtBp(d.bin)} · 规则 A：${policyText(f)} · 规则 B：${policyText(S.cmp.filter)} · DepthTrace`;
-  return `${where} · bin ${fmtBp(d.bin)} · MAPQ≥${f.mapq} · 排除flag ${f.excl}${f.countDel ? ' · 计入缺失' : ''}${f.noOverlap ? ' · 去除配对重叠' : ''}${qualDesc(f)} · DepthTrace`;
+function exportTitle() { // how the numbers were made; the region is in the head line
+  const d = S.data, f = S.filter, app = 'DepthTrace' + (S.info && S.info.version ? ' ' + S.info.version : '');
+  if (d.compare) return `bin ${fmtBp(d.bin)} · 规则 A：${policyText(f)} · 规则 B：${policyText(S.cmp.filter)} · ${app}`;
+  return `bin ${fmtBp(d.bin)} · MAPQ≥${f.mapq} · 排除 FLAG ${f.excl}${f.countDel ? ' · 计入缺失' : ''}${f.noOverlap ? (f.overlapFirst ? ' · 配对重叠只计先到的一端' : ' · 去除配对重叠') : ''}${qualDesc(f)} · ${app}`;
 }
 function qualDesc(f) {
   let s = '';
@@ -2261,18 +2538,19 @@ function doExport(kind) {
   hidePops();
   if (!S.data || !S.view) { toast('没有可导出的数据', true); return; }
   const W = Math.max(900, $('#plotWrap').clientWidth);
-  const L = panelsLayout(W, Math.max(420, $('#plotWrap').clientHeight), Math.max(1, visTracks().length), !!(S.data.gc && S.disp.gc), annotPack(W));
-  L.H += 16;
+  const L = panelsLayout(W, Math.max(420, $('#plotWrap').clientHeight), Math.max(1, S.data.tracks.filter(t => t.kind !== 'B' && S.files.some(f => f.id === t.id && f.visible)).length), !!(S.data.gc && S.disp.gc), annotPack(W), 24);
+  const Hx = L.H + 14, v = S.view;
+  const heading = v.mode === 'genome' ? ['全基因组', ''] : [`${v.chrom}:${fmtInt(v.start + 1)}–${fmtInt(v.end)}`, fmtBp(v.end - v.start)];
   if (kind === 'png') {
     const cv = document.createElement('canvas'), sc = 2;
-    cv.width = W * sc; cv.height = L.H * sc;
+    cv.width = W * sc; cv.height = Hx * sc;
     const ctx = cv.getContext('2d'); ctx.scale(sc, sc);
-    drawPlot(ctx, W, L.H, { layout: L, title: exportTitle() });
+    drawPlot(ctx, W, Hx, { layout: L, title: exportTitle(), heading });
     cv.toBlob(b => download(URL.createObjectURL(b), `depth_${baseName()}.png`), 'image/png');
     if (S.disp.siteWithImg) exportSiteText();
   } else if (kind === 'svg') {
-    const ctx = new SvgCtx(W, L.H);
-    drawPlot(ctx, W, L.H, { layout: L, title: exportTitle() });
+    const ctx = new SvgCtx(W, Hx);
+    drawPlot(ctx, W, Hx, { layout: L, title: exportTitle(), heading });
     download(URL.createObjectURL(new Blob([ctx.toString()], { type: 'image/svg+xml' })), `depth_${baseName()}.svg`);
     if (S.disp.siteWithImg) exportSiteText();
   } else if (kind === 'stats') {
@@ -2317,7 +2595,7 @@ function doExport(kind) {
 const FB = { dir: '', sel: new Set(), kind: 'bam', onOk: null };
 async function openBrowser(kind, onOk) {
   FB.kind = kind; FB.onOk = onOk; FB.sel.clear();
-  $('#fbTitle').textContent = kind === 'fasta' ? '选择参考基因组 FASTA' : kind === 'annot' ? '选择基因注释（GFF3 / GTF / BED，可为 .gz）' : '打开 BAM 文件';
+  $('#fbTitle').textContent = kind === 'fasta' ? '选择参考基因组 FASTA' : kind === 'annot' ? '选择基因注释（GFF3 / GTF / BED，可为 .gz）' : '打开 BAM 或 CRAM 文件';
   $('#fbModal').classList.add('show');
   const roots = (S.info && S.info.roots) || [];
   const rs = $('#fbRoots');
@@ -2392,6 +2670,7 @@ function syncFilterUI() {
   const f = S.filter;
   $('#mapq').value = f.mapq; $('#excl').value = f.excl; $('#incl').value = f.incl;
   $('#countDel').checked = f.countDel; $('#noOverlap').checked = f.noOverlap;
+  $('#ovFirst').checked = f.noOverlap && !!f.overlapFirst; $('#ovFirst').disabled = !f.noOverlap;
   $('#alnSel').value = alnMode();
   $$('#alnSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === alnMode()));
   $('#minIdent').value = fmtPct(f.minIdent || 0); $('#minLen').value = f.minLen || 0;
@@ -2404,8 +2683,8 @@ function syncFilterUI() {
     i.parentNode.title = i.disabled ? '已由「' + (f.primary ? '最优比对' : '唯一比对') + '」排除' : '';
   });
   $('#mq255Sel').value = f.mapq255Drop ? 'drop' : 'keep'; $('#noIdSel').value = f.noIdentDrop ? 'drop' : 'keep';
-  $('#minBQ').value = f.minBaseQ || 0; $('#noQualSel').value = f.noQualDrop ? 'drop' : 'keep';
-  $('#flagBtn').classList.toggle('on', f.countDel || f.noOverlap || f.incl !== 0 || f.excl !== 1796 || f.minIdent > 0 || f.minLen > 0 || f.mapq255Drop || f.noIdentDrop || f.minBaseQ > 0 || f.noQualDrop);
+  $('#minBQ').value = f.minBaseQ || 0; $('#noQualSel').value = f.noQualDrop ? 'drop' : f.noSeqDrop ? 'noseq' : 'keep';
+  $('#flagBtn').classList.toggle('on', f.countDel || f.noOverlap || f.incl !== 0 || f.excl !== 1796 || f.minIdent > 0 || f.minLen > 0 || f.mapq255Drop || f.noIdentDrop || f.minBaseQ > 0 || f.noQualDrop || f.noSeqDrop);
   if ($('#cmpANote')) $('#cmpANote').textContent = 'A：' + policyText(f);
 }
 function setupControls() {
@@ -2422,7 +2701,7 @@ function setupControls() {
       const j = await waitJob(job, q => { $('#annotBtn').textContent = `基因注释 ${Math.round(q.progress * 100)}%`; });
       setAnnot(j.result);
       toast(`已加载注释：${fmtInt(j.result.genes)} 个基因、${fmtInt(j.result.transcripts)} 个转录本（${j.result.format}）` +
-        (j.result.matched === 0 ? '\n注意：注释中的染色体名与 BAM 都对不上' : ''), j.result.matched === 0);
+        (j.result.matched === 0 ? '\n注意：注释中的染色体名与打开的文件都对不上' : ''), j.result.matched === 0);
       S.genes = null; ensureGenes(true); renderBottom();
     } catch (e) { toast('加载注释失败：' + e.message, true); }
     finally { $('#annotBtn').textContent = '基因注释'; }
@@ -2515,7 +2794,7 @@ function setupControls() {
   $('#inBtn').onclick = () => zoom(0.5);
   $('#outBtn').onclick = () => zoom(2);
   $('#chromBtn').onclick = () => {
-    const v = S.view, r = v && v.mode === 'region' ? refByName(v.chrom) : (refs().find(x => x.mapped > 0) || refs()[0]);
+    const v = S.view, r = v && v.mode === 'region' ? refByName(v.chrom) : (refs().find(x => x.mapped > 0) || refs().find(x => x.data) || refs()[0]);
     if (r) setView({ mode: 'region', chrom: r.name, start: 0, end: r.len });
   };
   $('#genomeBtn').onclick = () => setView({ mode: 'genome' });
@@ -2561,7 +2840,8 @@ function setupControls() {
   });
   intField('#mapq', 'mapq', 255); intField('#excl', 'excl', 65535); intField('#incl', 'incl', 65535);
   $('#countDel').onchange = e => { S.filter.countDel = e.target.checked; syncFilterUI(); save(); requestDataSoon(); };
-  $('#noOverlap').onchange = e => { S.filter.noOverlap = e.target.checked; syncFilterUI(); save(); requestDataSoon(); };
+  $('#noOverlap').onchange = e => { S.filter.noOverlap = e.target.checked; if (!e.target.checked) S.filter.overlapFirst = false; syncFilterUI(); save(); requestDataSoon(); };
+  $('#ovFirst').onchange = e => { S.filter.overlapFirst = e.target.checked; syncFilterUI(); save(); requestDataSoon(); };
   $('#alnSel').onchange = e => { setAlnMode(e.target.value); syncFilterUI(); save(); requestData(); };
   $('#alnSeg').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || b.dataset.v === alnMode()) return;
@@ -2583,13 +2863,14 @@ function setupControls() {
   $('#flagBtn').onclick = e => togglePop('#flagPop', e.currentTarget);
   $('#mq255Sel').onchange = e => { S.filter.mapq255Drop = e.target.value === 'drop'; syncFilterUI(); save(); requestData(); };
   $('#noIdSel').onchange = e => { S.filter.noIdentDrop = e.target.value === 'drop'; syncFilterUI(); save(); requestData(); };
-  $('#noQualSel').onchange = e => { S.filter.noQualDrop = e.target.value === 'drop'; syncFilterUI(); save(); requestData(); };
+  $('#noQualSel').onchange = e => { S.filter.noQualDrop = e.target.value === 'drop'; S.filter.noSeqDrop = e.target.value === 'noseq'; syncFilterUI(); save(); requestData(); };
   $('#minBQ').addEventListener('change', e => {
     const v = Math.round(+String(e.target.value).trim() || 0);
     if (!Number.isFinite(v) || v < 0 || v > 93) { toast('碱基质量请输入 0–93 的整数', true); syncFilterUI(); return; }
     S.filter.minBaseQ = v; syncFilterUI(); save(); requestData();
   });
   setupCompare();
+  setupAnalysis();
   $('#stThr').onclick = e => { syncThrPop(); togglePop('#thrPop', e.currentTarget); $('#thrIn').focus(); $('#thrIn').select(); };
   $('#thrIn').addEventListener('change', e => {
     const v = Number(String(e.target.value).trim());
@@ -2658,7 +2939,7 @@ function setupControls() {
   };
   setInterval(() => { fetch('/api/ping').catch(() => {}); }, 30000); // keeps app-mode processes alive while the page is open
   document.addEventListener('pointerdown', e => {
-    if (!e.target.closest('.pop') && !e.target.closest('#flagBtn,#cmpBtn,#dispBtn,#expBtn,#helpBtn')) hidePops();
+    if (!e.target.closest('.pop') && !e.target.closest('#flagBtn,#cmpBtn,#anaBtn,#dispBtn,#expBtn,#helpBtn')) hidePops();
   });
 
   // bottom tabs + resize
@@ -2715,7 +2996,7 @@ async function init() {
   try {
     S.info = await api('/api/info');
     $('#ver').textContent = 'v' + S.info.version;
-    // the thread count chosen on this page last time, unless DepthTrace was started with -t
+    // the thread count chosen on this page last time, unless depthtrace was started with -t
     if (S.disp.threads > 0 && !S.info.threadsFixed && S.disp.threads !== S.info.threads) {
       try { S.info.threads = (await api('/api/threads', { threads: S.disp.threads })).threads; } catch (e) { /* keep default */ }
     }
@@ -2730,11 +3011,12 @@ async function init() {
       const v = saved && saved.view && (saved.view.mode === 'genome' || refByName(saved.view.chrom)) ? saved.view : null;
       if (v) setView(v, false); else defaultView();
     }
+    replaceMisfits();
   } catch (e) { setMsg(e.message, false, true); }
   updateStatus();
 }
 init();
-window.__bd = { S, api, waitJob, exportTitle, applyTheme }; // handle for automated GUI tests
+window.__bd = { S, api, waitJob, exportTitle, applyTheme, setView, requestData, renderBottom, showCmpTab, showTab, syncAnaUI }; // handle for automated GUI tests
 })();
 </script>
 </body>

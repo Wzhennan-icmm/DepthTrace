@@ -1,0 +1,13 @@
+# by_row: sum over the intervals as given (overlapping or repeated intervals count their bases again); by_union: every compared base once.
+# length is the denominator of the means and percentages of its row; plus/minus = positions counted under A only / under B only.
+#basis	n	length	A_sum	B_sum	delta_sum	A_mean	B_mean	delta_mean	A_only_bases	B_only_bases	counting_bases	counting_deletion_bases	counting_quality_bases	counting_overlap_bases	counting_transfer_bases	plus	minus	A_cov1(%)	B_cov1(%)	lost_10	gained_10	lost_20	gained_20
+by_row	1	120000	3539978	3034561	505417	29.500	25.288	4.212	351747	0	153670	0	0	153670	0	505417	0	98.33	88.83	11585	0	12988	0
+by_union	1	120000	3539978	3034561	505417	29.500	25.288	4.212	351747	0	153670	0	0	153670	0	505417	0	98.33	88.83	11585	0	12988	0
+#reasons	kind	reasons	records	bases	plus	minus
+by_union	A_only	mapq	2339	350850	350850	0
+by_union	A_only	supplementary	13	813	813	0
+by_union	A_only	supplementary+mapq	2	84	84	0
+by_union	counting	mate_overlap	3848	153670	153670	0
+by_union	A_only_any	supplementary	15	897	897	0
+by_union	A_only_any	mapq	2341	350934	350934	0
+by_union	counting_any	mate_overlap	3848	153670	153670	0

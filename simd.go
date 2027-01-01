@@ -1,8 +1,8 @@
 package main
 
-// Per-base loops over depth, with AVX2 versions of the inner part
-// (simd_amd64.s). A difference array holds, for every position, the change of
-// depth from the position before; its running sum is the depth.
+// Per-base loops over depth, with AVX2 and NEON versions of the inner part
+// (simd_amd64.s, simd_arm64.s). A difference array holds, for every position,
+// the change of depth from the position before; its running sum is the depth.
 
 import (
 	"math"
@@ -40,7 +40,7 @@ const simdMin = 16 // shorter runs are not worth a call
 func cumsum(dst, src []int32, run int32) int32 {
 	i := 0
 	dst = dst[:len(src)]
-	if useAsm && len(src) >= simdMin {
+	if useSimd && len(src) >= simdMin {
 		run = cumsum8(&dst[0], &src[0], len(src), run)
 		i = len(src) &^ 7
 	}
@@ -56,7 +56,7 @@ func cumsum(dst, src []int32, run int32) int32 {
 func diffStat(diff []int32, run int32) (depthStat, int32) {
 	st := newDepthStat()
 	i := 0
-	if useAsm && len(diff) >= simdMin {
+	if useSimd && len(diff) >= simdMin {
 		run = diffstat8(&diff[0], len(diff), run, &st)
 		i = len(diff) &^ 7
 	}
@@ -71,7 +71,7 @@ func diffStat(diff []int32, run int32) (depthStat, int32) {
 func depStat(d []int32) depthStat {
 	st := newDepthStat()
 	i := 0
-	if useAsm && len(d) >= simdMin {
+	if useSimd && len(d) >= simdMin {
 		depstat8(&d[0], len(d), &st)
 		i = len(d) &^ 7
 	}
@@ -94,7 +94,7 @@ func addTo(dst, a []int32) {
 	n := len(dst)
 	a = a[:n]
 	i := 0
-	if useAsm && n >= simdMin {
+	if useSimd && n >= simdMin {
 		add8(&dst[0], &a[0], n)
 		i = n &^ 7
 	}
@@ -108,7 +108,7 @@ func subtract(dst, a, b []int32) {
 	n := len(dst)
 	a, b = a[:n], b[:n]
 	i := 0
-	if useAsm && n >= simdMin {
+	if useSimd && n >= simdMin {
 		sub8(&dst[0], &a[0], &b[0], n)
 		i = n &^ 7
 	}
@@ -123,7 +123,7 @@ func crossings(a, b []int32, t int32) (lost, gained int64) {
 	n := len(a)
 	b = b[:n]
 	i := 0
-	if useAsm && n >= simdMin && t > math.MinInt32 {
+	if useSimd && n >= simdMin && t > math.MinInt32 {
 		l, g := cross8(&a[0], &b[0], n, t)
 		lost, gained = int64(l), int64(g)
 		i = n &^ 7
@@ -138,13 +138,31 @@ func crossings(a, b []int32, t int32) (lost, gained int64) {
 	return
 }
 
+// reachBits makes w the set of the positions with depth t or more.
+func reachBits(w []uint64, d []int32, t int32) {
+	i := 0
+	if useSimd && len(d) >= 64 && t > math.MinInt32 {
+		reach64(&w[0], &d[0], len(d)>>6, t)
+		i = len(d) &^ 63
+	}
+	for ; i < len(d); i += 64 {
+		var x uint64
+		for k, v := range d[i:min(i+64, len(d))] {
+			if v >= t {
+				x |= 1 << k
+			}
+		}
+		w[i>>6] = x
+	}
+}
+
 // runs calls fn for every maximal run [i, j) of equal values in d.
 func runs(d []int32, fn func(i, j int, v int32)) {
 	if len(d) == 0 {
 		return
 	}
 	start, i := 0, 1
-	if useAsm {
+	if useSimd {
 		for ; i+64 <= len(d); i += 64 {
 			for m := change64(&d[i]); m != 0; m &= m - 1 {
 				k := i + bits.TrailingZeros64(m)

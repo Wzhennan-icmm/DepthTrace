@@ -93,6 +93,22 @@ def main():
         else:
             fails += 1
             print("FAIL header", region, style, "want", want, "got", [t for t in texts if "×" in t][:2])
+        # the curve in the picture, read with the scales that the panel states, against the depth
+        g = [x for x in root.iter("{http://www.w3.org/2000/svg}g") if x.get("id") == "depth"] if fmt == "svg" and style in ("area", "step") else []
+        if g:
+            checks += 1
+            (x0, x1, a, b), (y0, y1, lo, hi) = (list(map(float, g[0].get(k).split())) for k in ("data-x", "data-y"))
+            line = [q for q in g[0].iter("{http://www.w3.org/2000/svg}path") if q.get("fill") == "none" and q.get("stroke") == "#257de0"][-1].get("d")
+            pt = [(a + (float(x) - x0) / (x1 - x0) * (b - a), lo + (float(y) - y0) / (y1 - y0) * (hi - lo)) for x, y in re.findall(r"[ML]([-\d.]+) ([-\d.]+)", line)]
+            steps = [(round(pt[i][0]), round(pt[i + 1][0]), pt[i][1]) for i in range(0, len(pt), 2)]
+            tol = 0.006 * (hi - lo) / abs(y0 - y1) + 1e-9
+            near = lambda p, q, v: any(abs(d[max(p + i - s, 0):q + j - s].mean() - min(v, 1e9)) <= tol for i in (0, -1, 1) for j in (0, -1, 1) if q + j > p + i)
+            bad = [z for z in steps if d[z[0] - s:z[1] - s].mean() <= hi and not near(*z)]
+            if bad or steps[0][0] != s or steps[-1][1] != e or any(u[1] != v[0] for u, v in zip(steps, steps[1:])):
+                fails += 1
+                print("FAIL curve", region, len(steps), bad[:3])
+            else:
+                print(f"ok  curve {region:23s} {len(steps)} values read from the picture")
         # the per-base text written next to the figure (auto: plain text up to 1 Mb)
         checks += 1
         rows = open(out[:-len(fmt) - 1] + ".depth.txt").read().splitlines()

@@ -55,6 +55,7 @@ func (c *cmpSets) finish(cw *cmpWorker) {
 	c.onlyB.foldInto(cw.dBo, c.n, 1)
 	c.plus.foldInto(cw.dC, c.n, 1)
 	c.minus.foldInto(cw.dC, c.n, -1)
+	cw.hasC = cw.hasC || c.plus.on || c.minus.on
 	if c.asB {
 		c.plus.foldInto(cw.dA, c.n, 1)
 		c.minus.foldInto(cw.dA, c.n, -1)
@@ -96,6 +97,9 @@ func (c *cmpSets) add(cw *cmpWorker, cig, qual []byte, passA, passB bool, maskA,
 		if passB {
 			f, ops, d, only, q = c.b, &c.opsB, [2][]int32{cw.dB, cw.dBo}, &c.onlyB, qb
 			c.kind, c.key = kindBOnly, kindBOnly<<32|uint64(maskA)
+			cw.hasBo = true
+		} else {
+			cw.hasAo = true
 		}
 		c.all = q <= 0 && (f.CountDel || c.del == 0)
 		if !c.all {
@@ -149,45 +153,69 @@ func (c *cmpSets) tally(iv *cmpInterval, t *reasonStore) {
 	if a >= b {
 		return
 	}
-	if c.kind != kindCounting {
-		n := int64(b - a)
-		if !c.all {
-			n = int64(countBits(c.set, a, b))
+	if n, q, d := c.countIn(a, b); n+q+d != 0 {
+		c.book(n, q, d, t.of(iv))
+	}
+}
+
+// tallyIn adds the record once for all the sorted, disjoint regions together.
+func (c *cmpSets) tallyIn(regs []Region, to *ivReasons) {
+	var n, q, d int64
+	for k := firstRegion(regs, c.pos); k < len(regs) && regs[k].Start < c.pos+int64(c.ref); k++ {
+		x, y, z := c.countIn(int(max(regs[k].Start-c.pos, 0)), int(min(regs[k].End-c.pos, int64(c.ref))))
+		n, q, d = n+x, q+y, d+z
+	}
+	if n+q+d != 0 {
+		c.book(n, q, d, to)
+	}
+}
+
+// countIn counts the positions [a, b) of the record that count under one
+// rule only: of an A_only or B_only record, or by cause.
+func (c *cmpSets) countIn(a, b int) (n, q, d int64) {
+	switch {
+	case c.kind != kindCounting && c.all:
+		n = int64(b - a)
+	case c.kind != kindCounting:
+		n = int64(countBits(c.set, a, b))
+	default:
+		if c.hasQ {
+			q = int64(countBits(c.qset, a, b))
 		}
-		switch {
-		case n == 0:
-		case c.kind == kindAOnly:
-			t.of(iv).add(c.key, n, n, 0)
-		default:
-			t.of(iv).add(c.key, n, 0, n)
+		if c.hasD {
+			d = int64(countBits(c.dset, a, b))
 		}
+	}
+	return
+}
+
+func (c *cmpSets) book(n, q, d int64, to *ivReasons) {
+	switch c.kind {
+	case kindAOnly:
+		to.add(c.key, n, n, 0)
+		return
+	case kindBOnly:
+		to.add(c.key, n, 0, n)
 		return
 	}
 	var plus, minus int64
 	mask := uint64(0)
-	part := func(w []uint64, isPlus bool, cause uint64) {
-		n := int64(countBits(w, a, b))
+	part := func(n int64, isPlus bool, cause uint64) {
 		if n == 0 {
 			return
 		}
 		mask |= cause
 		if isPlus {
 			plus += n
-			t.of(iv).add(kindCause<<32|cause, n, n, 0)
+			to.add(kindCause<<32|cause, n, n, 0)
 		} else {
 			minus += n
-			t.of(iv).add(kindCause<<32|cause, -n, 0, n)
+			to.add(kindCause<<32|cause, -n, 0, n)
 		}
 	}
-	if c.hasQ {
-		part(c.qset, c.qPlus, cntQuality)
-	}
-	if c.hasD {
-		part(c.dset, c.dPlus, cntDeletion)
-	}
-	if mask != 0 {
-		t.of(iv).add(kindCounting<<32|mask, plus-minus, plus, minus)
-	}
+	part(q, c.qPlus, cntQuality)
+	part(d, c.dPlus, cntDeletion)
+	to.add(kindCounting<<32|mask, plus-minus, plus, minus)
 }
 
 // delBits makes w the set of the deleted positions of an alignment.
@@ -216,6 +244,9 @@ func lastCounted(cig, qual []byte, end int64, query, minQ int, del bool) int64 {
 	for k := len(cig) - 4; k >= 0; k -= 4 {
 		v := le32(cig[k:])
 		l := int(v >> 4)
+		if l == 0 {
+			continue
+		}
 		switch v & 15 {
 		case cMatch, cEqual, cDiff:
 			if qual == nil || minQ <= 0 {

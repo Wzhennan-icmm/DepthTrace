@@ -1,23 +1,33 @@
 # DepthTrace 示例 / Worked example
 
 ```sh
-./run_example.sh                 # 或 DEPTHTRACE=/path/to/depthtrace ./run_example.sh
+examples/run_example.sh          # 或 DEPTHTRACE=/path/to/depthtrace examples/run_example.sh
 ```
 
-**中文**　示例需要 Python 3 和 NumPy。脚本先用固定随机种子重新生成模拟场景 `demo/scenario.bam`（120 kb 参考 chrS，30× 双端 2×150 bp；
-一段 6 kb 片段重复、一处 2 kb 缺失、约三分之一的配对重叠，见 `demo/scenario_truth.json`），然后用随附的
-`expected/manifest.json` 复算：比较默认规则与“MAPQ≥30 + 主比对 + 配对重叠计一次”，阈值 10× 和 20×。
-复算报告应为“输入身份 已核验、数值结果 相同”，退出码 0——也就是在你的机器上得到与清单按清单核对一致的
-逐碱基轨道、区间表、原因表和全部证据。最后打印这条规则在 samtools depth、mosdepth、PanDepth 中的对应命令
-和无法对应的条件。`expected/intervals.tsv`、`expected/reasons.tsv` 是参考结果，可直接阅读。
+需要 Python 3（只用标准库）和 depthtrace；数据全部是模拟的。
+Needs Python 3 (standard library only) and depthtrace; all data are simulated.
 
-**English**　The script regenerates the simulated scenario `demo/scenario.bam` from a fixed seed (120-kb
-reference chrS, 30× paired-end 2×150 bp; a 6-kb segmental duplication, a 2-kb deletion and about a third of the
-pairs overlapping, see `demo/scenario_truth.json`) and replays the shipped `expected/manifest.json`: the
-default policy against "MAPQ ≥ 30, primary alignments, overlapping mates counted once", thresholds 10× and
-20×. The report should read input identity verified, numeric results identical, exit status 0: the per-base
-tracks, interval and reason tables and the complete evidence are verified against the manifest (physical record offsets may differ after recompression). It ends with the
-samtools depth / mosdepth / PanDepth recipe of the policy and the rules those tools cannot express.
-`expected/intervals.tsv` and `expected/reasons.tsv` are the reference results, for reading.
+**中文**　脚本依次：
 
-All data are simulated; the example needs Python 3 with NumPy and the depthtrace binary.
+1. 用固定随机种子生成模拟场景 `demo/scenario.bam`：120 kb 参考 chrS，30× 双端 2×150 bp，含一段 6 kb 片段重复（两份拷贝）、一处 2 kb 缺失，约三分之一的配对重叠。
+2. 按 `expected/manifest.json` 复算默认规则与“MAPQ≥30 + 主比对 + 配对重叠计一次”的对比，应报告记录内容相同、输出结果相同。
+3. 列出 20× 处新跌破阈值的区间（全区 12,988 bp），筛出基因 DUPA 内不短于 100 bp 的，并读回造成差别的 reads。
+4. 画静态对比图（应与 `expected/figure.svg` 相同）。
+5. 复算 2.1.0 版（当时名为 deptrace）写的清单，结果仍逐字节相同。
+6. 打印这条规则在 samtools depth、mosdepth、PanDepth 中的对应命令和没有对应选项的条件。
+
+片段重复里的 reads 是 MAPQ 0，规则 B 去掉它们后那里低于 20×（`newly_below`）；2 kb 缺失在两套规则下都没有 reads（`always_low`），与规则无关。
+
+**English**　The script
+
+1. generates the simulated scenario `demo/scenario.bam` from a fixed seed: a 120-kb reference, 30× paired-end 2×150 bp, a 6-kb segmental duplication (two copies),
+   a 2-kb deletion, about a third of the pairs overlapping;
+2. replays `expected/manifest.json`, the default rule against “MAPQ ≥ 30, primary alignments, overlap of mates once”: record content and results must be reported equal;
+3. lists the intervals that fall below 20× (12,988 bp in total), those of at least 100 bp in the gene DUPA, and reads back the reads that cause them;
+4. draws the static figure (equal to `expected/figure.svg`);
+5. replays a manifest written by version 2.1.0, when the program was called deptrace; the results are still equal byte for byte;
+6. prints the samtools depth, mosdepth and PanDepth commands for the rule and the conditions they cannot express.
+
+The reads in the duplication have MAPQ 0, so rule B leaves it below 20× (`newly_below`); the deletion has no reads under either rule (`always_low`).
+
+![expected/figure.svg](expected/figure.svg)

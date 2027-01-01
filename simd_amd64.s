@@ -341,3 +341,54 @@ loop:
 done:
 	VZEROUPPER
 	RET
+
+DATA lanes<>+0(SB)/4, $0
+DATA lanes<>+4(SB)/4, $4
+DATA lanes<>+8(SB)/4, $1
+DATA lanes<>+12(SB)/4, $5
+DATA lanes<>+16(SB)/4, $2
+DATA lanes<>+20(SB)/4, $6
+DATA lanes<>+24(SB)/4, $3
+DATA lanes<>+28(SB)/4, $7
+GLOBL lanes<>(SB), RODATA|NOPTR, $32
+
+// R = bits of the 32 depths at off(SI) that are more than Y0
+#define REACH32(off, R) \
+	VMOVDQU off(SI), Y1; \
+	VMOVDQU off+32(SI), Y2; \
+	VMOVDQU off+64(SI), Y3; \
+	VMOVDQU off+96(SI), Y4; \
+	VPCMPGTD Y0, Y1, Y1; \
+	VPCMPGTD Y0, Y2, Y2; \
+	VPCMPGTD Y0, Y3, Y3; \
+	VPCMPGTD Y0, Y4, Y4; \
+	VPACKSSDW Y2, Y1, Y1; \
+	VPACKSSDW Y4, Y3, Y3; \
+	VPACKSSWB Y3, Y1, Y1; \
+	VPERMD Y1, Y7, Y1; \
+	VPMOVMSKB Y1, R
+
+// func reach64(w *uint64, d *int32, k int, t int32)
+TEXT ·reach64(SB), NOSPLIT, $0-28
+	MOVQ w+0(FP), DI
+	MOVQ d+8(FP), SI
+	MOVQ k+16(FP), CX
+	MOVL t+24(FP), AX
+	DECL AX
+	VMOVD AX, X0
+	VPBROADCASTD X0, Y0
+	VMOVDQU lanes<>(SB), Y7
+	TESTQ CX, CX
+	JEQ  done
+loop:
+	REACH32(0, AX)
+	REACH32(128, DX)
+	MOVL AX, (DI)
+	MOVL DX, 4(DI)
+	ADDQ $256, SI
+	ADDQ $8, DI
+	DECQ CX
+	JNE  loop
+done:
+	VZEROUPPER
+	RET

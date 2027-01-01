@@ -1,5 +1,8 @@
 package main
 
+// useSimd selects the vector loops of simd.go and posbits.go.
+var useSimd = useAsm
+
 // The kernels take multiples of 8 (n is rounded down) and need AVX2.
 
 //go:noescape
@@ -39,3 +42,8 @@ func bitadd32(cnt *int32, w *uint64, k int)
 //
 //go:noescape
 func change8(d, c *int32, n int, sign int32)
+
+// reach64 sets bit i of w for d[i] >= t, for 64 k positions.
+//
+//go:noescape
+func reach64(w *uint64, d *int32, k int, t int32)

@@ -1,0 +1,902 @@
+{
+ "machine": {
+  "cpus": 2,
+  "platform": "linux"
+ },
+ "bin": "/tmp/dt240",
+ "version": "depthtrace 2.4.0",
+ "threads": "2",
+ "w9": {
+  "BAM, 1-kb windows, depthtrace": {
+   "t1": {
+    "wall": 0.704064977999991,
+    "cpu": 0.703676,
+    "rss": 27.86328125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.659,
+     0.782,
+     0.704,
+     0.658,
+     0.792
+    ]
+   },
+   "t2": {
+    "wall": 0.553578712999979,
+    "cpu": 1.0377299999999998,
+    "rss": 43.4765625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.51,
+     0.557,
+     0.554,
+     0.38,
+     0.57
+    ]
+   },
+   "result": ""
+  },
+  "BAM, 1-kb windows, pandepth": {
+   "t1": {
+    "wall": 1.4097652899999957,
+    "cpu": 1.39926,
+    "rss": 124.5625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.365,
+     1.41,
+     1.657,
+     1.107,
+     1.421
+    ]
+   },
+   "t2": {
+    "wall": 1.031232139999986,
+    "cpu": 1.654554,
+    "rss": 125.6171875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.022,
+     1.039,
+     0.976,
+     1.031,
+     1.097
+    ]
+   },
+   "result": "same numbers"
+  },
+  "BAM, 1-kb windows, mates once, depthtrace": {
+   "t1": {
+    "wall": 0.8785413679999579,
+    "cpu": 0.865923,
+    "rss": 26.9765625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.782,
+     0.793,
+     0.879,
+     0.949,
+     0.892
+    ]
+   },
+   "t2": {
+    "wall": 0.6106218189999879,
+    "cpu": 1.146563,
+    "rss": 45.24609375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.611,
+     0.66,
+     0.608,
+     0.62,
+     0.495
+    ]
+   },
+   "result": ""
+  },
+  "BAM, 1-kb windows, mates once, mosdepth": {
+   "t1": {
+    "wall": 1.3205600509999726,
+    "cpu": 1.316989,
+    "rss": 80.64453125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.839,
+     1.225,
+     1.551,
+     1.321,
+     1.249
+    ]
+   },
+   "t2": {
+    "wall": 1.2835205850000193,
+    "cpu": 1.9039700000000002,
+    "rss": 81.234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.367,
+     1.271,
+     1.284,
+     1.266,
+     1.411
+    ]
+   },
+   "result": "other definition"
+  },
+  "BAM, every position, text, depthtrace": {
+   "t1": {
+    "wall": 1.242662801999984,
+    "cpu": 1.12411,
+    "rss": 40.32421875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.243,
+     1.232,
+     1.278,
+     1.231,
+     1.274
+    ]
+   },
+   "t2": {
+    "wall": 0.938291917000015,
+    "cpu": 1.389824,
+    "rss": 50.18359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.893,
+     0.959,
+     0.754,
+     0.991,
+     0.938
+    ]
+   },
+   "result": ""
+  },
+  "BAM, every position, text, samtools": {
+   "t1": {
+    "wall": 1.7235492830000112,
+    "cpu": 1.552312,
+    "rss": 3.1640625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.615,
+     1.724,
+     2.223,
+     2.334,
+     1.631
+    ]
+   },
+   "t2": {
+    "wall": 2.081953048999992,
+    "cpu": 3.032739,
+    "rss": 3.92578125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     2.082,
+     2.158,
+     1.828,
+     2.224,
+     1.485
+    ]
+   },
+   "result": "same numbers"
+  },
+  "BAM, 500 regions of 300 bp, depthtrace": {
+   "t1": {
+    "wall": 0.17686136700001498,
+    "cpu": 0.172444,
+    "rss": 14.4921875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.177,
+     0.167,
+     0.257,
+     0.167,
+     0.179
+    ]
+   },
+   "t2": {
+    "wall": 0.14485577600004262,
+    "cpu": 0.25289799999999996,
+    "rss": 18.453125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.138,
+     0.124,
+     0.157,
+     0.154,
+     0.145
+    ]
+   },
+   "result": ""
+  },
+  "BAM, 500 regions of 300 bp, pandepth": {
+   "t1": {
+    "wall": 0.2764186919999929,
+    "cpu": 0.267378,
+    "rss": 120.0390625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.266,
+     0.266,
+     0.278,
+     0.276,
+     0.35
+    ]
+   },
+   "t2": {
+    "wall": 0.33198942799998576,
+    "cpu": 0.484935,
+    "rss": 121.16015625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.329,
+     0.328,
+     0.335,
+     0.332,
+     0.35
+    ]
+   },
+   "result": "same numbers"
+  },
+  "BAM, 500 regions of 300 bp, mosdepth": {
+   "t1": {
+    "wall": 1.2731608540000252,
+    "cpu": 1.262723,
+    "rss": 80.3359375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.273,
+     1.393,
+     1.11,
+     1.116,
+     1.563
+    ]
+   },
+   "t2": {
+    "wall": 1.132523830000025,
+    "cpu": 1.6950880000000002,
+    "rss": 80.98828125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.227,
+     1.117,
+     1.133,
+     1.127,
+     1.186
+    ]
+   },
+   "result": "other definition"
+  },
+  "CRAM 3.0, 1-kb windows, depthtrace": {
+   "t1": {
+    "wall": 0.7403360760000055,
+    "cpu": 0.73212,
+    "rss": 96.140625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.761,
+     0.621,
+     0.74,
+     0.589,
+     0.764
+    ]
+   },
+   "t2": {
+    "wall": 0.39491551399999025,
+    "cpu": 0.734336,
+    "rss": 116.87890625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.334,
+     0.352,
+     0.417,
+     0.395,
+     0.452
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.0, 1-kb windows, pandepth": {
+   "t1": {
+    "wall": 0.8846131180000043,
+    "cpu": 0.803905,
+    "rss": 129.0703125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.885,
+     1.012,
+     1.0,
+     0.814,
+     0.762
+    ]
+   },
+   "t2": {
+    "wall": 0.6864981659999785,
+    "cpu": 0.998219,
+    "rss": 155.5390625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.653,
+     0.644,
+     0.686,
+     0.701,
+     0.722
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.0, 1-kb windows, mates once, depthtrace": {
+   "t1": {
+    "wall": 0.8676309490000449,
+    "cpu": 0.860791,
+    "rss": 102.79296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.847,
+     0.856,
+     0.886,
+     1.359,
+     0.868
+    ]
+   },
+   "t2": {
+    "wall": 0.6161156059999939,
+    "cpu": 1.1446900000000002,
+    "rss": 123.703125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.69,
+     0.616,
+     0.616,
+     0.558,
+     0.48
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.0, 1-kb windows, mates once, mosdepth": {
+   "t1": {
+    "wall": 1.2193801220000182,
+    "cpu": 1.2142330000000001,
+    "rss": 86.20703125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.215,
+     1.176,
+     1.219,
+     1.437,
+     1.323
+    ]
+   },
+   "t2": {
+    "wall": 1.0832326249999937,
+    "cpu": 1.43621,
+    "rss": 98.7109375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.083,
+     1.084,
+     1.04,
+     1.195,
+     1.075
+    ]
+   },
+   "result": "other definition"
+  },
+  "CRAM 3.0, every position, text, depthtrace": {
+   "t1": {
+    "wall": 1.2824937110000292,
+    "cpu": 1.153872,
+    "rss": 93.01953125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.258,
+     1.3,
+     1.38,
+     1.282,
+     1.224
+    ]
+   },
+   "t2": {
+    "wall": 0.8565485089999925,
+    "cpu": 1.252566,
+    "rss": 91.20703125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.857,
+     0.866,
+     0.854,
+     0.951,
+     0.824
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.0, every position, text, samtools": {
+   "t1": {
+    "wall": 1.801434018000009,
+    "cpu": 1.631392,
+    "rss": 8.265625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.87,
+     1.525,
+     1.801,
+     1.799,
+     1.897
+    ]
+   },
+   "t2": {
+    "wall": 1.4245080649999977,
+    "cpu": 1.81517,
+    "rss": 19.328125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.425,
+     1.48,
+     1.164,
+     1.529,
+     1.368
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.0, 500 regions of 300 bp, depthtrace": {
+   "t1": {
+    "wall": 0.519818894000025,
+    "cpu": 0.514658,
+    "rss": 57.14453125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.577,
+     0.372,
+     0.403,
+     0.52,
+     0.557
+    ]
+   },
+   "t2": {
+    "wall": 0.30582190799998443,
+    "cpu": 0.5151089999999999,
+    "rss": 71.66796875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.294,
+     0.314,
+     0.271,
+     0.31,
+     0.306
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.0, 500 regions of 300 bp, pandepth": {
+   "t1": {
+    "wall": 0.5488220710000178,
+    "cpu": 0.5432929999999999,
+    "rss": 124.8203125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.568,
+     0.58,
+     0.549,
+     0.519,
+     0.549
+    ]
+   },
+   "t2": {
+    "wall": 0.4595760740000401,
+    "cpu": 0.648386,
+    "rss": 146.4296875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.478,
+     0.51,
+     0.447,
+     0.46,
+     0.429
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.0, 500 regions of 300 bp, mosdepth": {
+   "t1": {
+    "wall": 1.1694963470000062,
+    "cpu": 1.1590719999999999,
+    "rss": 86.15625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.611,
+     1.169,
+     1.159,
+     1.307,
+     1.117
+    ]
+   },
+   "t2": {
+    "wall": 1.0312459529999956,
+    "cpu": 1.384261,
+    "rss": 98.69140625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.047,
+     0.992,
+     0.993,
+     1.217,
+     1.031
+    ]
+   },
+   "result": "other definition"
+  },
+  "CRAM 3.1, 1-kb windows, depthtrace": {
+   "t1": {
+    "wall": 0.661321149999992,
+    "cpu": 0.6596279999999999,
+    "rss": 90.47265625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.771,
+     0.516,
+     0.71,
+     0.546,
+     0.661
+    ]
+   },
+   "t2": {
+    "wall": 0.3776707099999612,
+    "cpu": 0.7049019999999999,
+    "rss": 113.28515625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.39,
+     0.346,
+     0.409,
+     0.313,
+     0.378
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.1, 1-kb windows, pandepth": {
+   "t1": {
+    "wall": 0.7737240729999826,
+    "cpu": 0.7610669999999999,
+    "rss": 127.75390625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.702,
+     0.774,
+     0.661,
+     0.918,
+     0.938
+    ]
+   },
+   "t2": {
+    "wall": 0.689762437000013,
+    "cpu": 1.014499,
+    "rss": 154.94921875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.786,
+     0.688,
+     0.641,
+     0.738,
+     0.69
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.1, 1-kb windows, mates once, depthtrace": {
+   "t1": {
+    "wall": 1.3167178009999816,
+    "cpu": 1.313522,
+    "rss": 110.77734375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.317,
+     1.194,
+     1.29,
+     2.08,
+     2.014
+    ]
+   },
+   "t2": {
+    "wall": 1.0151164209999592,
+    "cpu": 1.962264,
+    "rss": 136.625,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.044,
+     1.015,
+     0.913,
+     1.045,
+     0.854
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.1, 1-kb windows, mates once, mosdepth": {
+   "t1": {
+    "wall": 1.6777077469999995,
+    "cpu": 1.66638,
+    "rss": 86.08203125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.876,
+     1.787,
+     1.331,
+     1.678,
+     1.376
+    ]
+   },
+   "t2": {
+    "wall": 1.4730257880000295,
+    "cpu": 1.834262,
+    "rss": 97.234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.498,
+     1.473,
+     1.302,
+     1.76,
+     1.226
+    ]
+   },
+   "result": "other definition"
+  },
+  "CRAM 3.1, every position, text, depthtrace": {
+   "t1": {
+    "wall": 1.0637749119999853,
+    "cpu": 0.9234799999999999,
+    "rss": 89.36328125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.009,
+     1.298,
+     1.076,
+     1.04,
+     1.064
+    ]
+   },
+   "t2": {
+    "wall": 0.8473221240000157,
+    "cpu": 1.195625,
+    "rss": 92.67578125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.829,
+     0.986,
+     0.866,
+     0.786,
+     0.847
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.1, every position, text, samtools": {
+   "t1": {
+    "wall": 1.2975238030000469,
+    "cpu": 1.117556,
+    "rss": 7.02734375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.308,
+     1.217,
+     1.298,
+     1.294,
+     1.353
+    ]
+   },
+   "t2": {
+    "wall": 1.329048207000028,
+    "cpu": 1.604846,
+    "rss": 16.5546875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.329,
+     2.859,
+     1.287,
+     1.347,
+     1.21
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.1, 500 regions of 300 bp, depthtrace": {
+   "t1": {
+    "wall": 0.33887890300002255,
+    "cpu": 0.33025699999999997,
+    "rss": 60.01953125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.341,
+     0.339,
+     0.332,
+     0.338,
+     0.349
+    ]
+   },
+   "t2": {
+    "wall": 0.26467710699989766,
+    "cpu": 0.444518,
+    "rss": 73.30078125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.249,
+     0.265,
+     0.227,
+     0.272,
+     0.312
+    ]
+   },
+   "result": ""
+  },
+  "CRAM 3.1, 500 regions of 300 bp, pandepth": {
+   "t1": {
+    "wall": 0.35998338000001695,
+    "cpu": 0.35058799999999996,
+    "rss": 123.3828125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.36,
+     0.36,
+     0.36,
+     0.362,
+     0.359
+    ]
+   },
+   "t2": {
+    "wall": 0.4170938089999936,
+    "cpu": 0.534631,
+    "rss": 144.5234375,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     0.39,
+     0.417,
+     0.393,
+     0.417,
+     0.474
+    ]
+   },
+   "result": "same numbers"
+  },
+  "CRAM 3.1, 500 regions of 300 bp, mosdepth": {
+   "t1": {
+    "wall": 1.2632060559999445,
+    "cpu": 1.259457,
+    "rss": 86.08203125,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.243,
+     1.318,
+     1.252,
+     1.263,
+     1.398
+    ]
+   },
+   "t2": {
+    "wall": 1.1605140220000294,
+    "cpu": 1.456473,
+    "rss": 97.13671875,
+    "blocks": null,
+    "unique": null,
+    "disk_mb": null,
+    "walls": [
+     1.129,
+     1.161,
+     1.105,
+     1.205,
+     1.221
+    ]
+   },
+   "result": "other definition"
+  }
+ }
+}

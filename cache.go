@@ -158,7 +158,10 @@ func (c *blockCache) size() (n int, bytes int64) {
 
 // cacheRange marks compressed offsets [lo, hi) whose blocks are shared with
 // a neighbouring task.
-type cacheRange struct{ lo, hi int64 }
+type cacheRange struct {
+	lo, hi int64
+	after  bool // shared with the task after this one, not with the one before
+}
 
 // shareBlocks reports whether several regions read much of the file more than
 // once, so that keeping its blocks saves more than it costs.
@@ -171,7 +174,7 @@ func shareBlocks(bf *BamFile, regions []plotRegion) bool {
 	for _, r := range regions {
 		if lo, hi, ok := chunkSpan(bf.index().Query(r.Tid, r.Start, r.End)); ok {
 			hi += 32 << 10 // its last block
-			parts = append(parts, cacheRange{lo, hi})
+			parts = append(parts, cacheRange{lo: lo, hi: hi})
 			sum += hi - lo
 		}
 	}

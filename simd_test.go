@@ -106,6 +106,19 @@ func TestCompareLoops(t *testing.T) {
 			if l, g := crossings(a, b, th); l != lost || g != gained {
 				t.Fatalf("crossings n=%d t=%d: %d %d, want %d %d", n, th, l, g, lost, gained)
 			}
+			w := make([]uint64, (n+63)>>6)
+			reachBits(w, a, th)
+			for i := range w {
+				var x uint64
+				for k := i << 6; k < min(i<<6+64, n); k++ {
+					if a[k] >= th {
+						x |= 1 << (k & 63)
+					}
+				}
+				if w[i] != x {
+					t.Fatalf("reachBits n=%d t=%d: word %d is %x, want %x", n, th, i, w[i], x)
+				}
+			}
 			end := 0
 			prev := int32(-1)
 			runs(a, func(i, j int, v int32) {
@@ -187,9 +200,28 @@ func TestInARow(t *testing.T) {
 				seq[j] = "ACGTNacgtn"[r.Intn(10)]
 			}
 		}
-		a, b := w.inARow(x, rg, W, seq, nf), w.slide(x, rg, W, W, seq, nf, true)
+		a, b := w.inARow(x, rg, W, seq, nf, false), w.slide(x, rg, W, W, seq, nf, true)
 		if !reflect.DeepEqual(a, b) {
 			t.Fatalf("windows of %d in %d-%d: %+v\nwant %+v", W, x.ts, x.te, a, b)
+		}
+		// windows and steps with a common divisor, from cells
+		g := int64(1 + r.Intn(60))
+		W, S := g*int64(1+r.Intn(12)), g*int64(1+r.Intn(15))
+		a, b = w.slideCells(x, rg, W, S, g, seq, nf, false), w.slide(x, rg, W, S, seq, nf, true)
+		if !reflect.DeepEqual(a, b) {
+			t.Fatalf("windows of %d every %d in %d-%d: %+v\nwant %+v", W, S, x.ts, x.te, a, b)
+		}
+		// no alignments: the same as from arrays of zeros
+		a = w.slideCells(x, rg, W, S, g, seq, nf, true)
+		c := w.inARow(x, rg, W, seq, nf, true)
+		for k := range w.depths {
+			clear(w.depths[k])
+		}
+		if b = w.slide(x, rg, W, S, seq, nf, true); !reflect.DeepEqual(a, b) {
+			t.Fatalf("no reads, windows of %d every %d: %+v\nwant %+v", W, S, a, b)
+		}
+		if d := w.slide(x, rg, W, W, seq, nf, true); !reflect.DeepEqual(c, d) {
+			t.Fatalf("no reads, windows of %d: %+v\nwant %+v", W, c, d)
 		}
 	}
 }

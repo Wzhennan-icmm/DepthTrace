@@ -75,18 +75,27 @@ func (f *inflater) inflateBlock(blk []byte, hlen int, dst []byte, checkCRC bool)
 type blockReader struct {
 	ra     io.ReaderAt
 	size   int64
-	buf    []byte // inSlack bytes longer than the data can be
-	bufOff int64  // file offset of buf[0]
-	bufN   int    // bytes read
-	pos    int64  // file offset of the next block
-	limit  int64  // read-ahead limit (file offset); <=0 means file size
-	win    int    // bytes per read
-	phys   int64  // profile: bytes read from the file
-	tRead  int64  // profile: ns in ReadAt
+	buf    []byte    // inSlack bytes longer than the data can be
+	bufOff int64     // file offset of buf[0]
+	bufN   int       // bytes read
+	pos    int64     // file offset of the next block
+	limit  int64     // read-ahead limit (file offset); <=0 means file size
+	win    int       // bytes per read
+	d      *dataFile // ra, if it is one
+	look   lookAhead
+	phys   int64 // profile: bytes read from the file
+	tRead  int64 // profile: ns in ReadAt
 }
 
 func newBlockReader(ra io.ReaderAt, size int64, win int) *blockReader {
-	return &blockReader{ra: ra, size: size, win: win}
+	r := &blockReader{size: size, win: win}
+	r.source(ra)
+	return r
+}
+
+func (r *blockReader) source(ra io.ReaderAt) {
+	r.ra = ra
+	r.d, _ = ra.(*dataFile)
 }
 
 func (r *blockReader) seek(off, limit int64) {
@@ -121,6 +130,11 @@ func (r *blockReader) ensure(n int) error {
 	want = max(want, int64(n-have), int64(bgzfMaxBlock-have))
 	want = min(want, r.size-from)
 	if need := have + int(want) + inSlack; len(r.buf) < need {
+		// with room for what is carried over from one read to the next, up to
+		// a batch of blocks, so that it need not grow again and again
+		if r.buf != nil || want == int64(r.win) {
+			need = max(need, min(2*need, r.win+useBatch*bgzfMaxBlock*3/4+inSlack))
+		}
 		nb := make([]byte, need)
 		copy(nb, tail)
 		r.buf = nb
@@ -128,6 +142,9 @@ func (r *blockReader) ensure(n int) error {
 		copy(r.buf, tail)
 	}
 	r.bufOff, r.bufN = r.pos, have
+	if r.d != nil && r.limit > 0 {
+		r.look.at(r.d, from, want, min(r.limit, r.size))
+	}
 	var t0 time.Time
 	if prof.on {
 		t0 = time.Now()
@@ -263,6 +280,7 @@ type bgzfWriter struct {
 	queue  chan chan []byte
 	done   chan error
 	closed bool
+	text   int64 // bytes of the blocks so far, uncompressed
 }
 
 func newBGZFWriter(dst io.Writer, threads int) *bgzfWriter {
@@ -308,6 +326,7 @@ func (w *bgzfWriter) flushBlock() {
 		return
 	}
 	data := w.cur
+	w.text += int64(len(data))
 	w.cur = make([]byte, 0, bgzfMaxData)
 	fut := make(chan []byte, 1)
 	w.queue <- fut
@@ -321,6 +340,14 @@ func (w *bgzfWriter) writeBlocks(b []byte) {
 		return
 	}
 	w.flushBlock()
+	for p := 0; p < len(b); {
+		size, _, err := bgzfHeader(b[p:])
+		if err != nil {
+			break
+		}
+		p += size
+		w.text += int64(binary.LittleEndian.Uint32(b[p-4:]))
+	}
 	fut := make(chan []byte, 1)
 	fut <- b
 	w.queue <- fut
